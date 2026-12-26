@@ -16,19 +16,20 @@ npm ci
 
 Прочитай AGENTS.md, docs/prism/README.md, map.md и contract.md из новой базы. Открой все три PNG из docs/prism/refs. Браузерный порт 1431. Для каждой строки читай соответствующий docs/prism/issues/<ID>.md и GitHub issue. При расхождении отметь его и не расширяй область самостоятельно.
 
-1. A1 — Каркас окна и сворачивание.
-2. A2 — История, поиск и папки.
-3. A3 — Шапка, селектор модели и сводка.
-4. A4 — Настройки трёх тем и переключение.
-5. A5 — Проверить оболочку и доступность.
-6. A6 — Совместная сборка и отчёт о готовности.
+1. [A1 #41](https://github.com/Kostyamops/gz-bonsai-27b/issues/41) — Каркас окна и сворачивание.
+2. [A2 #42](https://github.com/Kostyamops/gz-bonsai-27b/issues/42) — История, поиск и папки.
+3. [A3 #43](https://github.com/Kostyamops/gz-bonsai-27b/issues/43) — Шапка, селектор модели и сводка.
+4. [A4 #44](https://github.com/Kostyamops/gz-bonsai-27b/issues/44) — Настройки трёх тем и переключение.
+5. [A5 #45](https://github.com/Kostyamops/gz-bonsai-27b/issues/45) — Проверить оболочку и доступность.
+6. [A6 #56](https://github.com/Kostyamops/gz-bonsai-27b/issues/56) — Совместная сборка и отчёт о готовности.
 
 После каждого шага добавь тесты или доказательство проверки и отчёт по контракту. Коммить только свои пути. Не меняй App.tsx, styles.css, i18n.ts и ветки соседей. Если конкретный сценарий заблокирован, опиши причину и продолжай независимую часть. Не отмечай непроверенное как готовое.
 
-После A5 опубликуй свою ветку и создай один PR в форк. Включи в описание следующие ссылки — Refs A1, A2, A3, A4, A5, A6. Добавь фактические результаты проверок, снимки и ограничения.
+После A5 опубликуй свою ветку и создай один PR в форк. Включи в описание следующие ссылки — Refs #41, #42, #43, #44, #45, #56. Добавь фактические результаты проверок, снимки и ограничения.
 
 ```sh
-git diff --check origin/design/prism-foundation...HEAD
+node scripts/check-prism-scope.mjs A && git diff --check origin/design/prism-foundation...HEAD
+# При ошибках проверки сначала разберись с границами задачи
 git push -u origin prism/a
 git rev-parse HEAD
 # при создании PR явно задать -R Kostyamops/gz-bonsai-27b --base design/prism-foundation --head prism/a

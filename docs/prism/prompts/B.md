@@ -16,18 +16,19 @@ npm ci
 
 Прочитай AGENTS.md, docs/prism/README.md, map.md и contract.md из новой базы. Открой все три PNG из docs/prism/refs. Браузерный порт 1432. Для каждой строки читай соответствующий docs/prism/issues/<ID>.md и GitHub issue. При расхождении отметь его и не расширяй область самостоятельно.
 
-1. B1 — Лента и сообщение пользователя.
-2. B2 — Карточка ответа и ритм 04A.
-3. B3 — Типографика Markdown и код.
-4. B4 — Источники, ошибки и метрики ответа.
-5. B5 — Пустой чат и регрессия ленты.
+1. [B1 #46](https://github.com/Kostyamops/gz-bonsai-27b/issues/46) — Лента и сообщение пользователя.
+2. [B2 #47](https://github.com/Kostyamops/gz-bonsai-27b/issues/47) — Карточка ответа и ритм 04A.
+3. [B3 #48](https://github.com/Kostyamops/gz-bonsai-27b/issues/48) — Типографика Markdown и код.
+4. [B4 #49](https://github.com/Kostyamops/gz-bonsai-27b/issues/49) — Источники, ошибки и метрики ответа.
+5. [B5 #50](https://github.com/Kostyamops/gz-bonsai-27b/issues/50) — Пустой чат и регрессия ленты.
 
 После каждого шага добавь тесты или доказательство проверки и отчёт по контракту. Коммить только свои пути. Не меняй App.tsx, styles.css, i18n.ts и ветки соседей. Если конкретный сценарий заблокирован, опиши причину и продолжай независимую часть. Не отмечай непроверенное как готовое.
 
-После B5 опубликуй свою ветку и создай один PR в форк. Включи в описание следующие ссылки — Refs B1, B2, B3, B4, B5. Добавь фактические результаты проверок, снимки и ограничения.
+После B5 опубликуй свою ветку и создай один PR в форк. Включи в описание следующие ссылки — Refs #46, #47, #48, #49, #50. Добавь фактические результаты проверок, снимки и ограничения.
 
 ```sh
-git diff --check origin/design/prism-foundation...HEAD
+node scripts/check-prism-scope.mjs B && git diff --check origin/design/prism-foundation...HEAD
+# При ошибках проверки сначала разберись с границами задачи
 git push -u origin prism/b
 git rev-parse HEAD
 # при создании PR явно задать -R Kostyamops/gz-bonsai-27b --base design/prism-foundation --head prism/b

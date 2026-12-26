@@ -16,18 +16,19 @@ npm ci
 
 Прочитай AGENTS.md, docs/prism/README.md, map.md и contract.md из новой базы. Открой все три PNG из docs/prism/refs. Браузерный порт 1433. Для каждой строки читай соответствующий docs/prism/issues/<ID>.md и GitHub issue. При расхождении отметь его и не расширяй область самостоятельно.
 
-1. C1 — Редактор и геометрия ввода.
-2. C2 — Вложения и документы чата.
-3. C3 — Веб-поиск и инструменты.
-4. C4 — Отправка, Stop и бюджет запроса.
-5. C5 — Регрессия ввода и малые окна.
+1. [C1 #51](https://github.com/Kostyamops/gz-bonsai-27b/issues/51) — Редактор и геометрия ввода.
+2. [C2 #52](https://github.com/Kostyamops/gz-bonsai-27b/issues/52) — Вложения и документы чата.
+3. [C3 #53](https://github.com/Kostyamops/gz-bonsai-27b/issues/53) — Веб-поиск и инструменты.
+4. [C4 #54](https://github.com/Kostyamops/gz-bonsai-27b/issues/54) — Отправка, Stop и бюджет запроса.
+5. [C5 #55](https://github.com/Kostyamops/gz-bonsai-27b/issues/55) — Регрессия ввода и малые окна.
 
 После каждого шага добавь тесты или доказательство проверки и отчёт по контракту. Коммить только свои пути. Не меняй App.tsx, styles.css, i18n.ts и ветки соседей. Если конкретный сценарий заблокирован, опиши причину и продолжай независимую часть. Не отмечай непроверенное как готовое.
 
-После C5 опубликуй свою ветку и создай один PR в форк. Включи в описание следующие ссылки — Refs C1, C2, C3, C4, C5. Добавь фактические результаты проверок, снимки и ограничения.
+После C5 опубликуй свою ветку и создай один PR в форк. Включи в описание следующие ссылки — Refs #51, #52, #53, #54, #55. Добавь фактические результаты проверок, снимки и ограничения.
 
 ```sh
-git diff --check origin/design/prism-foundation...HEAD
+node scripts/check-prism-scope.mjs C && git diff --check origin/design/prism-foundation...HEAD
+# При ошибках проверки сначала разберись с границами задачи
 git push -u origin prism/c
 git rev-parse HEAD
 # при создании PR явно задать -R Kostyamops/gz-bonsai-27b --base design/prism-foundation --head prism/c
