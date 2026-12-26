@@ -19,6 +19,7 @@ import { classifyDroppedPaths } from "./fileDrop";
 import { externalChatModel, type ExternalProfile } from "./externalProfiles";
 import { ExternalProfilesPanel } from "./ExternalProfilesPanel";
 import { ItmoPanel } from "./ItmoPanel";
+import { Integrations } from "./Integrations";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { applyTheme, readTheme } from "./theme";
@@ -26,7 +27,7 @@ import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
 import { contextFor, MAX_CONTEXT, readContextPreferences, type ContextPreferences } from "./modelContext";
 
 type ServerPhase = "stopped" | "starting" | "ready" | "stopping" | "error";
-type View = "chat" | "models" | "diagnostics" | "about";
+type View = "chat" | "models" | "diagnostics" | "about" | "integrations";
 
 interface ServerStatus {
   phase: ServerPhase;
@@ -1404,6 +1405,7 @@ export default function App() {
             <div className="composer">
               <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
               <div className="composer-actions">
+                <button className="tool-button" onClick={() => setView("integrations")} aria-label={t("integrations")} title={t("integrations")}>⌘</button>
                 <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
                 <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>
                 <button className={`tool-button search-toggle ${webSearchEnabled ? "active" : ""}`} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} aria-pressed={webSearchEnabled} aria-label={t("webSearch")} title={t("webSearch")}><GlobeIcon /></button>
@@ -1414,6 +1416,7 @@ export default function App() {
             {webSearchEnabled && <div className="search-disclosure" role="status">{searching ? t("searchingWeb").replace("{provider}", searchProviderName) : t("webSearchDisclosure").replace("{provider}", searchProviderName)}</div>}
           </div>
         </div>}
+        {view === "integrations" && <Integrations locale={locale} available={isTauri} />}
         {view === "models" && <div className="content-page">
           <header className="page-heading"><div><h1>{t("modelsTitle")}</h1></div><div className={`status ${status.phase}`}><i /><span>{phaseLabel}</span></div></header>
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}

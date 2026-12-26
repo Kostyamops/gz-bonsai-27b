@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { themes, type Theme } from "./theme";
 import { translate, type Locale } from "./i18n";
 
-export type SettingsPage = "models" | "diagnostics" | "about";
+export type SettingsPage = "models" | "diagnostics" | "about" | "integrations";
 
 export function SettingsMenu({ locale, onLocale, onNavigate, theme, onTheme, compact = false }: {
   locale: Locale;
@@ -51,7 +51,7 @@ export function SettingsMenu({ locale, onLocale, onNavigate, theme, onTheme, com
       {!compact && <span>{t("settings")}</span>}
     </button>
     {open && <div className="settings-popover" role="menu" aria-label={t("settings")} ref={menu}>
-      {(["models", "diagnostics", "about"] as const).map((page) => <button key={page} role="menuitem" onClick={() => { close(true); onNavigate(page); }}>{t(page === "models" ? "navModels" : page === "diagnostics" ? "navDiagnostics" : "navAbout")}</button>)}
+      {(["models", "integrations", "diagnostics", "about"] as const).map((page) => <button key={page} role="menuitem" onClick={() => { close(true); onNavigate(page); }}>{t(page === "models" ? "navModels" : page === "integrations" ? "integrations" : page === "diagnostics" ? "navDiagnostics" : "navAbout")}</button>)}
       <div className="settings-language" role="group" aria-label={t("theme")}>
         <small>{t("theme")}</small>
         {themes.map((item) => <button key={item} role="menuitemradio" aria-checked={theme === item} onClick={() => { onTheme(item); close(true); }}>{t(item === "green" ? "themeGreen" : item === "black" ? "themeBlack" : "themeWhite")}</button>)}
