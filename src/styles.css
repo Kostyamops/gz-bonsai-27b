@@ -408,3 +408,15 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .settings-menu-compact .settings-trigger { justify-content: center; padding: 5px; }
 .settings-menu-compact .settings-popover { top: calc(100% + 6px); bottom: auto; }
 .sidebar-collapsed .pane-bar { padding-left: 104px; }
+.chat-history > .history-tools { display: grid; max-height: none; overflow: visible; gap: 4px; padding: 0 4px 8px; }
+.history-tools input, .history-tools select, .chat-move { width: 100%; min-width: 0; border: 1px solid var(--tone-23); border-radius: 6px; padding: 5px; background: var(--surface-white); color: var(--tone-0); font-size: 11px; }
+.history-tools form { display: grid; grid-template-columns: 1fr 1fr; }
+.history-tools form input { grid-column: span 2; }
+.chat-history > .history-list { display: block; max-height: none; overflow: visible; }
+.chat-history { display: flex; flex-direction: column; flex: 1; }
+.chat-history > .history-list { overflow-y: auto; min-height: 0; }
+.history-folder > button { width: 100%; font-size: 12px; font-weight: 700; }
+.folder-actions { display: flex; flex-wrap: wrap; }
+.folder-actions button { width: auto; }
+.chat-move { display: none; }
+.chat-history-row:hover .chat-move, .chat-history-row:focus-within .chat-move { display: block; }

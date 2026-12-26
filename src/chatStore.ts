@@ -39,11 +39,16 @@ export interface ChatSession {
   messages: ChatMessage[];
   titleSource?: "auto" | "user";
   ragDocumentIds?: string[];
+  folderId?: string | null;
 }
+
+export interface ChatFolder { id: string; name: string; collapsed: boolean; order: number }
+export interface Workspace { chats: ChatSession[]; folders: ChatFolder[]; activeChatId: string | null }
 
 const databaseName = "bonsai-local";
 const storeName = "workspace";
 const workspaceKey = "chats-v1";
+const workspaceV2 = "workspace-v2";
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -58,27 +63,50 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
-export async function loadChats(): Promise<ChatSession[]> {
+export function normalizeWorkspace(value: unknown): Workspace {
+  if (!value || typeof value !== "object") throw new Error("Invalid workspace");
+  const raw = value as Partial<Workspace>;
+  if (!Array.isArray(raw.chats) || !Array.isArray(raw.folders)) throw new Error("Invalid workspace");
+  const seen = new Set<string>();
+  const folders = raw.folders.filter((folder) => {
+    if (!folder || typeof folder.id !== "string" || seen.has(folder.id) || typeof folder.name !== "string" || !normalizeChatTitle(folder.name)) return false;
+    seen.add(folder.id); return true;
+  }).map((folder, order) => ({ ...folder, name: normalizeChatTitle(folder.name), collapsed: Boolean(folder.collapsed), order: Number.isFinite(folder.order) ? folder.order : order }));
+  const chats = sanitizeChatsForStorage(raw.chats).map((chat) => ({ ...chat, folderId: chat.folderId && seen.has(chat.folderId) ? chat.folderId : null }));
+  return { chats, folders: folders.sort((a, b) => a.order - b.order), activeChatId: chats.some((chat) => chat.id === raw.activeChatId) ? raw.activeChatId! : null };
+}
+
+export async function loadChats(onWorkspace?: (workspace: Workspace) => void): Promise<ChatSession[]> {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(storeName, "readonly");
-    const request = transaction.objectStore(storeName).get(workspaceKey);
-    request.onsuccess = () => resolve(Array.isArray(request.result) ? sanitizeChatsForStorage(request.result) : []);
+    const store = transaction.objectStore(storeName);
+    const request = store.get(workspaceV2);
+    request.onsuccess = () => {
+      try {
+        if (request.result !== undefined) {
+          const workspace = normalizeWorkspace(request.result);
+          onWorkspace?.(workspace); resolve(workspace.chats);
+        } else {
+          const legacy = store.get(workspaceKey);
+          legacy.onsuccess = () => resolve(Array.isArray(legacy.result) ? sanitizeChatsForStorage(legacy.result) : []);
+          legacy.onerror = () => reject(legacy.error);
+        }
+      } catch (error) { reject(error); }
+    };
     request.onerror = () => reject(request.error);
     transaction.oncomplete = () => database.close();
   });
 }
 
-export async function saveChats(chats: ChatSession[]): Promise<void> {
+export async function saveChats(chats: ChatSession[], folders: ChatFolder[] = [], activeChatId: string | null = null): Promise<void> {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(storeName, "readwrite");
-    transaction.objectStore(storeName).put(sanitizeChatsForStorage(chats), workspaceKey);
-    transaction.oncomplete = () => {
-      database.close();
-      resolve();
-    };
+    transaction.objectStore(storeName).put({ chats: sanitizeChatsForStorage(chats), folders, activeChatId }, workspaceV2);
+    transaction.oncomplete = () => { database.close(); resolve(); };
     transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
   });
 }
 

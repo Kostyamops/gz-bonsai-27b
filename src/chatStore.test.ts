@@ -66,3 +66,17 @@ describe("chat titles", () => {
     expect(recovered.messages[1]).toMatchObject({ content: "Partial answer", pending: false, error: "Interrupted" });
   });
 });
+
+describe("workspace migration", () => {
+  it("preserves chat data and repairs missing folder references", async () => {
+    const { normalizeWorkspace } = await import("./chatStore");
+    const result = normalizeWorkspace({ chats: [{ ...chat, folderId: "missing", ragDocumentIds: ["doc"] }], folders: [{ id: "f", name: "  Work  ", collapsed: true, order: 0 }], activeChatId: chat.id });
+    expect(result.chats[0]).toMatchObject({ folderId: null, ragDocumentIds: ["doc"] });
+    expect(result.folders[0].name).toBe("Work");
+    expect(result.activeChatId).toBe(chat.id);
+  });
+  it("rejects a damaged snapshot", async () => {
+    const { normalizeWorkspace } = await import("./chatStore");
+    expect(() => normalizeWorkspace(null)).toThrow();
+  });
+});

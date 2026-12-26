@@ -7,7 +7,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Locale, type TranslationKey, translate } from "./i18n";
 import appIcon from "./assets/app-icon.png";
 import { MarkdownMessage } from "./MarkdownMessage";
-import { createChat, loadChats, normalizeChatTitle, renameChatSession, restoreAutoChatTitle, restoreInterruptedAnswers, saveChats, type Attachment, type ChatMessage, type ChatSession, type SearchSource } from "./chatStore";
+import { createChat, loadChats, normalizeChatTitle, renameChatSession, restoreAutoChatTitle, restoreInterruptedAnswers, saveChats, type Attachment, type ChatFolder, type Workspace, type ChatMessage, type ChatSession, type SearchSource } from "./chatStore";
 import { summarizeMetrics, type MessageMetrics } from "./chatMetrics";
 import { buildRagContext, groupDocumentSources, type RagDocument, type RagSearchHit } from "./rag";
 import { estimateTokens, planPrompt, type PromptBudget, type PromptSection } from "./promptBudget";
@@ -205,6 +205,9 @@ export default function App() {
   const [status, setStatus] = useState<ServerStatus>({ phase: "stopped", port });
   const [logs, setLogs] = useState<string[]>([]);
   const [chats, setChats] = useState<ChatSession[]>([]);
+  const [folders, setFolders] = useState<ChatFolder[]>([]);
+  const [historySearch, setHistorySearch] = useState("");
+  const [folderEditor, setFolderEditor] = useState<{ id?: string; name: string } | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const latestChats = useRef(chats);
   latestChats.current = chats;
@@ -226,7 +229,7 @@ export default function App() {
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [historyLoadFailed, setHistoryLoadFailed] = useState(false);
   const saveVersion = useRef(0);
-  const saveQueue = useRef(createSaveQueue(saveChats));
+  const saveQueue = useRef(createSaveQueue((snapshot: Workspace) => saveChats(snapshot.chats, snapshot.folders, snapshot.activeChatId)));
   const lastSaveEnqueuedAt = useRef(0);
   const saveCheckpoint = useRef<{ requestId: string; resolve: (saved: boolean) => void } | null>(null);
   const [webSearchEnabled, setWebSearchEnabled] = useState(false);
@@ -384,13 +387,15 @@ export default function App() {
   }, [locale, runtimePath, modelPath, projectorPath, contextSize, port]);
 
   async function initializeChats() {
-    await loadChats()
+    let workspace: Workspace | undefined;
+    await loadChats((loaded) => { workspace = loaded; })
       .then((stored) => {
         const initial = stored.length
           ? stored.map((chat) => restoreAutoChatTitle(restoreInterruptedAnswers(chat, translate(locale, "answerInterrupted"))))
           : [createChat(translate(locale, "untitledChat"))];
         setChats((current) => historyLoadFailed ? [...current, ...initial.filter((chat) => !current.some((item) => item.id === chat.id))] : initial);
-        setActiveChatId((current) => current && historyLoadFailed ? current : initial[0].id);
+        setFolders(workspace?.folders ?? []);
+        setActiveChatId((current) => current && historyLoadFailed ? current : workspace?.activeChatId ?? initial[0].id);
         setHistoryLoadFailed(false);
         setHistoryLoaded(true);
         setSaveState("saved");
@@ -423,7 +428,7 @@ export default function App() {
       flushed = true;
       if (timer !== undefined) window.clearTimeout(timer);
       lastSaveEnqueuedAt.current = Date.now();
-      void saveQueue.current(chats).then(() => {
+      void saveQueue.current({ chats, folders, activeChatId }).then(() => {
         if (saveVersion.current === version) setSaveState("saved");
         if (includesCheckpoint && saveCheckpoint.current === checkpoint) {
           saveCheckpoint.current = null;
@@ -448,7 +453,7 @@ export default function App() {
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flushWhenHidden);
     };
-  }, [chats, historyLoaded]);
+  }, [chats, folders, activeChatId, historyLoaded]);
 
   useEffect(() => {
     const documentIds = activeChat?.ragDocumentIds ?? [];
@@ -903,8 +908,8 @@ export default function App() {
     setView(page);
   }
 
-  function beginNewChat() {
-    const chat = createChat(t("untitledChat"));
+  function beginNewChat(folderId?: string) {
+    const chat = { ...createChat(t("untitledChat")), folderId: folderId ?? null };
     setChats((current) => [chat, ...current]);
     selectChat(chat.id);
   }
@@ -1278,14 +1283,8 @@ export default function App() {
   const customModelSelected = Boolean(modelPath && !selectedManagedModel);
   const quickStartModel = selectedManagedModel ?? recommendedModel;
 
-  return (
-    <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
-      <Sidebar collapsed={sidebarCollapsed}
-        header={<div className="brand"><Logo /><span>{t("appName")}</span><button ref={sidebarHideButton} className="sidebar-toggle" onClick={() => toggleSidebar(true)} aria-label={t("hideSidebar")} title={t("hideSidebar")}><PanelIcon /></button></div>}
-        newChat={<NavButton icon="chat" label={t("navChat")} active={false} onClick={beginNewChat} />}
-        history={<div className="chat-history">
-          <small>{t("recentChats")}</small>
-          <div>{[...chats].sort((a, b) => b.updatedAt - a.updatedAt).map((chat) => editingChatId === chat.id
+  function renderChatRow(chat: ChatSession) {
+    return editingChatId === chat.id
             ? <form className="chat-title-form" key={chat.id} onSubmit={(event) => { event.preventDefault(); commitChatRename(); }}>
               <input
                 className="chat-title-input"
@@ -1310,10 +1309,59 @@ export default function App() {
                 <button aria-label={`${t("renameChat")}: ${chat.title}`} title={t("renameChat")} onClick={() => startRenamingChat(chat)}>✎</button>
                 <button aria-label={`${t("deleteChat")}: ${chat.title}`} title={t("deleteChat")} onClick={() => setPendingConfirmation({ title: t("confirmDeleteChat"), description: `${t("confirmDeleteChat")} “${chat.title}”?`, onConfirm: () => deleteChat(chat) })} disabled={Boolean((activeRequest && activeRequestChatId.current === chat.id) || (ragBusy && ragBusyChatId === chat.id))}>×</button>
               </div>
-            </div>)}</div>
+              {folders.length > 0 && <select className="chat-move" aria-label={t("moveChat")} value={chat.folderId ?? ""} onChange={(event) => {
+                const folderId = event.target.value || null;
+                setChats((current) => current.map((item) => item.id === chat.id ? { ...item, folderId } : item));
+              }}><option value="">{t("noFolder")}</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select>}
+            </div>;
+  }
+
+  function saveFolder() {
+    if (!folderEditor) return;
+    const name = normalizeChatTitle(folderEditor.name);
+    if (!name) return;
+    if (folderEditor.id) setFolders((current) => current.map((folder) => folder.id === folderEditor.id ? { ...folder, name } : folder));
+    else setFolders((current) => [...current, { id: crypto.randomUUID(), name, collapsed: false, order: current.length ? Math.max(...current.map((folder) => folder.order)) + 1 : 0 }]);
+    setFolderEditor(null);
+  }
+
+  return (
+    <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      <Sidebar collapsed={sidebarCollapsed}
+        header={<div className="brand"><Logo /><span>{t("appName")}</span><button ref={sidebarHideButton} className="sidebar-toggle" onClick={() => toggleSidebar(true)} aria-label={t("hideSidebar")} title={t("hideSidebar")}><PanelIcon /></button></div>}
+        newChat={<NavButton icon="chat" label={t("navChat")} active={false} onClick={() => beginNewChat()} />}
+        history={<div className="chat-history">
+          <small>{t("recentChats")}</small>
+          <div className="history-tools">
+            <input type="search" aria-label={t("searchChats")} placeholder={t("searchChats")} value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />
+            <button onClick={() => setFolderEditor({ name: "" })}>{t("newFolder")}</button>
+            {folderEditor && <form onSubmit={(event) => { event.preventDefault(); saveFolder(); }}>
+              <input autoFocus aria-label={t("folderName")} value={folderEditor.name} maxLength={80} onChange={(event) => setFolderEditor({ ...folderEditor, name: event.target.value })} />
+              <button disabled={!folderEditor.name.trim()}>{t("save")}</button><button type="button" onClick={() => setFolderEditor(null)}>{t("cancel")}</button>
+            </form>}
+          </div>
+          <div className="history-list">
+            {folders.map((folder) => {
+              const matches = chats.filter((chat) => chat.folderId === folder.id && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase())).sort((a, b) => b.updatedAt - a.updatedAt);
+              if (historySearch.trim() && !matches.length) return null;
+              return <section className="history-folder" key={folder.id}>
+                <button aria-expanded={Boolean(historySearch.trim()) || !folder.collapsed} onClick={() => setFolders((current) => current.map((item) => item.id === folder.id ? { ...item, collapsed: !item.collapsed } : item))}>{folder.collapsed && !historySearch.trim() ? "▸" : "▾"} {folder.name}</button>
+                <div className="folder-actions">
+                  <button onClick={() => beginNewChat(folder.id)}>{t("navChat")}</button>
+                  <button onClick={() => setFolderEditor({ id: folder.id, name: folder.name })}>{t("renameChat")}</button>
+                  <button onClick={() => setPendingConfirmation({ title: t("deleteFolder"), description: folder.name, onConfirm: () => {
+                    setFolders((current) => current.filter((item) => item.id !== folder.id));
+                    setChats((current) => current.map((chat) => chat.folderId === folder.id ? { ...chat, folderId: null } : chat));
+                  } })}>{t("deleteFolder")}</button>
+                </div>
+                {(!folder.collapsed || historySearch.trim()) && matches.map(renderChatRow)}
+              </section>;
+            })}
+            {chats.filter((chat) => !folders.some((folder) => folder.id === chat.folderId) && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase())).sort((a, b) => b.updatedAt - a.updatedAt).map(renderChatRow)}
+          </div>
         </div>}
         footer={<>
-          <div className={`save-state ${saveState}`} role="status" aria-live="polite">{saveState === "saving" ? t("savingChats") : saveState === "error" ? <><span>{t("saveFailed")}</span><button onClick={() => { setSaveState("saving"); if (historyLoadFailed) void initializeChats(); else void saveQueue.current(chats).then(() => setSaveState("saved")).catch(() => setSaveState("error")); }}>{historyLoadFailed ? t("retryLoad") : t("retrySave")}</button></> : t("savedChats")}</div>
+          <div className={`save-state ${saveState}`} role="status" aria-live="polite">{saveState === "saving" ? t("savingChats") : saveState === "error" ? <><span>{t("saveFailed")}</span><button onClick={() => { setSaveState("saving"); if (historyLoadFailed) void initializeChats(); else void saveQueue.current({ chats, folders, activeChatId }).then(() => setSaveState("saved")).catch(() => setSaveState("error")); }}>{historyLoadFailed ? t("retryLoad") : t("retrySave")}</button></> : t("savedChats")}</div>
           <SettingsMenu theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} />
         </>}
       />
