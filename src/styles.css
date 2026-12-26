@@ -468,3 +468,8 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .settings-theme-preview--green { background: linear-gradient(90deg, var(--success) 30%, var(--raised) 30%); }
 .settings-theme-preview--black { color-scheme: dark; background: linear-gradient(90deg, CanvasText 30%, Canvas 30%); }
 @media (max-width: 900px) { .settings-page { padding: 16px; } .settings-page-grid { grid-template-columns: 140px minmax(0, 1fr); gap: 12px; } }
+.chat-empty { display: grid; justify-items: center; gap: var(--space-3); max-width: 520px; text-align: center; }
+.chat-empty h1 { margin: 0; color: var(--text); font-size: var(--font-heading); line-height: var(--line-heading); font-weight: 600; }
+.chat-empty p { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }
+.chat-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
+.chat-empty .ui-progress { width: 100%; }

@@ -31,6 +31,7 @@ import { IconButton, ConfirmDialog, EmptyState } from "./ui";
 import { ShellNavigation } from "./layout/ShellNavigation";
 import { ModelPicker } from "./chat/ModelPicker";
 import { ChatHeader } from "./chat/ChatHeader";
+import { ChatEmpty, type EmptyChatState } from "./chat/ChatEmpty";
 import { applyTheme, readTheme } from "./theme";
 import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
 import { SettingsPage as SettingsScreen } from "./settings/SettingsPage";
@@ -1378,10 +1379,6 @@ export default function App() {
   const modelConfigured = Boolean(runtimePath && modelPath);
   const modelActionsLocked = Boolean(externalBusy || removingModelId || activeDownload || activeRequest || ragBusy || ["ready", "starting", "stopping"].includes(status.phase));
   const canStart = !externalBusy && !removingModelId && !activeDownload && modelConfigured && status.phase !== "starting" && status.phase !== "stopping" && status.phase !== "ready";
-  const emptyChatTitle = status.phase === "ready" ? t("chatWelcome")
-    : !modelConfigured ? t("chooseModelFirst")
-      : status.phase === "starting" ? t("starting")
-        : status.phase === "stopping" ? t("stopping") : t("startModelFirst");
   const recommendedModel = useMemo(() => {
     if (!catalog?.models.length) return null;
     const memory = systemInfo?.memoryBytes ?? 0;
@@ -1392,6 +1389,23 @@ export default function App() {
   const selectedManagedModel = catalog?.models.find((model) => model.installedPath && model.installedPath === modelPath);
   const customModelSelected = Boolean(modelPath && !selectedManagedModel);
   const quickStartModel = selectedManagedModel ?? recommendedModel;
+  const emptyState: EmptyChatState = status.phase === "ready" ? "ready"
+    : status.phase === "starting" ? "starting" : status.phase === "stopping" ? "stopping"
+      : activeDownload ? "downloading" : isTauri && !catalog && !installError ? "loading"
+        : status.phase === "error" ? "error"
+          : modelConfigured ? "start" : modelPath && !runtimePath ? "runtime"
+            : quickStartModel && !quickStartModel.installed ? "install"
+              : quickStartModel?.installed && catalog?.runtimePath ? "select"
+                : catalog && !catalog.runtimeInstalled ? "runtime" : "unavailable";
+  const emptyModel = modelConfigured ? fileName(modelPath) : quickStartModel?.name;
+  const emptyProgress = activeDownload ? downloadProgress[activeDownload] : undefined;
+  function emptyPrimary() {
+    if (modelActionsLocked) return;
+    if (emptyState === "install" && quickStartModel) void installManagedModel(quickStartModel);
+    else if (emptyState === "select" && quickStartModel) void selectModelFromChat(quickStartModel);
+    else if ((emptyState === "start" || emptyState === "error") && canStart) void startServer();
+  }
+
 
   function renderChatRow(chat: ChatSession) {
     return editingChatId === chat.id
@@ -1489,7 +1503,7 @@ export default function App() {
               models={[...(catalog?.models.filter((model) => model.installed && model.installedPath) ?? []), ...externalProfiles.map(externalChatModel)]}
               current={status.modelName} locked={Boolean(removingModelId || activeDownload || activeRequest || ragBusy || externalBusy) || status.phase === "starting" || status.phase === "stopping"}
               onOpen={() => { if (isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}
-              onSelect={(model) => void selectModelFromChat(model)} onStart={canStart ? () => void startServer() : undefined}
+              onSelect={(model) => void selectModelFromChat(model)} onStart={canStart && messages.length > 0 ? () => void startServer() : undefined}
               onStop={() => void stopServer()} onCatalog={() => setView("models")}
               formatSize={(bytes) => formatBytes(bytes, locale)}
               lineage={(model) => <ModelLineage model={model} locale={locale} showBase={false} />}
@@ -1504,7 +1518,12 @@ export default function App() {
           {modelPath && <details className="chat-context-settings"><summary>{t("context")} · {contextSize} {t("contextTokens")}</summary><ContextSettings key={`${selectedContextKey}-chat-${contextSize}-${automaticContext}`} locale={locale} selected={contextSize} automatic={automaticContext} limit={contextLimit} active={status.phase === "ready" ? status.contextSize : null} disabled={Boolean(activeRequest || ragBusy || externalBusy || activeDownload || removingModelId) || status.phase === "starting" || status.phase === "stopping"} onApply={applyContext} onRestore={status.phase === "error" && lastWorkingContexts.current[selectedContextKey] ? restoreContext : undefined} /></details>}
           <ItmoPanel locale={locale} available={isTauri} />
           <div className={`conversation ${messages.length === 0 ? "is-empty" : ""}`}>
-            {messages.length === 0 ? <div className="welcome"><Logo /><h1>{emptyChatTitle}</h1>{canStart ? <button disabled={!canStart} onClick={() => void startServer()}>{t("start")}</button> : !modelConfigured && <button onClick={() => setView("models")}>{t("openModels")}</button>}</div> : messages.map((message) => {
+            {messages.length === 0 ? <ChatEmpty locale={locale} state={emptyState} model={emptyModel}
+              size={!modelConfigured && quickStartModel ? formatBytes(quickStartModel.sizeBytes, locale) : undefined}
+              error={emptyState === "error" && status.detail && !status.detail.startsWith("PORT_IN_USE:") ? runtimeDetail(status.detail) : (emptyState === "unavailable" || emptyState === "install") ? installError ?? undefined : undefined}
+              progress={emptyProgress?.totalBytes ? emptyProgress.downloadedBytes / emptyProgress.totalBytes * 100 : undefined}
+              onPrimary={["start", "error", "install", "select"].includes(emptyState) && !modelActionsLocked ? emptyPrimary : undefined}
+              onCatalog={() => setView("models")} /> : messages.map((message) => {
               const sources = ephemeralSources[message.id] ?? message.sources;
               return <article className={`message ${message.role}`} key={message.id}>
                 <div className="avatar">{message.role === "user" ? "GZ" : <Logo small />}</div>
