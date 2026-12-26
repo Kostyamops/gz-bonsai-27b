@@ -1,0 +1,44 @@
+.ui-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  min-width: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--font-control);
+  line-height: var(--line-control);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.ui-button__content { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 0; }
+.ui-button--primary { background: var(--action); color: var(--on-action); }
+.ui-button--secondary { background: var(--raised); color: var(--text); border-color: var(--control-border); }
+.ui-button--ghost { background: transparent; color: var(--text); }
+.ui-button--danger { background: transparent; color: var(--danger); }
+.ui-button--primary:hover:not(:disabled) { background: var(--action); filter: brightness(.92); }
+.ui-button--secondary:hover:not(:disabled), .ui-button--ghost:hover:not(:disabled), .ui-button--danger:hover:not(:disabled) { background: var(--hover); }
+.ui-button:active:not(:disabled) { background: var(--selected); color: var(--text); }
+.ui-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ui-button:disabled { opacity: .6; cursor: default; }
+.ui-button[aria-busy="true"] { opacity: 1; }
+.ui-button[aria-busy="true"] .ui-button__content { opacity: 0; }
+.ui-button__spinner {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ui-spin .8s linear infinite;
+}
+.ui-button--icon { width: 40px; height: 40px; padding: 0; flex: none; }
+.ui-button[aria-pressed="true"] { background: var(--selected); color: var(--text); }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-button { transition: none; }
+  .ui-button__spinner { animation: none; }
+}
