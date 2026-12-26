@@ -2,8 +2,12 @@ use futures_util::StreamExt;
 mod diagnostics;
 mod external;
 mod installer;
+mod itmo_transport;
 mod rag;
 mod search;
+#[allow(dead_code)]
+#[path = "mcp/providers/mod.rs"]
+mod tool_providers;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -1226,6 +1230,12 @@ pub fn run() {
             external::save_external_profile,
             external::remove_external_profile,
             external::external_engine_version,
+            itmo_transport::itmo_profile,
+            itmo_transport::itmo_suggest_command,
+            itmo_transport::itmo_save_profile,
+            itmo_transport::itmo_remove_profile,
+            itmo_transport::itmo_check,
+            itmo_transport::itmo_read,
             read_attachment,
             search::web_search,
             search::search_provider_status,
