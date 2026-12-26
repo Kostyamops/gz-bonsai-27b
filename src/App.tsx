@@ -23,6 +23,7 @@ import { Integrations } from "./Integrations";
 import { ToolLauncher, type ToolRun, type Period, type ItmoAction } from "./ToolLauncher";
 import { ToolCardView } from "./ToolCardView";
 import { cardExcerpt, type ToolCard } from "./toolCards";
+import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { applyTheme, readTheme } from "./theme";
@@ -208,6 +209,8 @@ export default function App() {
   const [port, setPort] = useState(saved.port ?? 18081);
   const [status, setStatus] = useState<ServerStatus>({ phase: "stopped", port });
   const [logs, setLogs] = useState<string[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [clarification, setClarification] = useState<{ chatId: string; prompt: string; decision: RouteDecision } | null>(null);
   const toolRuns = useRef(new Map<string, ToolRun>());
   const [chats, setChats] = useState<ChatSession[]>([]);
   const [folders, setFolders] = useState<ChatFolder[]>([]);
@@ -909,6 +912,54 @@ export default function App() {
     setView("chat");
   }
 
+  useEffect(() => {
+    if (!isTauri || view !== "chat") return;
+    let cancelled = false;
+    void Promise.allSettled([invoke("itmo_profile"), invoke("calendar_binding"), invoke("notion_binding")]).then((results) => {
+      if (!cancelled) setProviders((["itmo", "calendar", "notion"] as Provider[]).filter((_, i) => results[i].status === "fulfilled" && Boolean(results[i].value)));
+    });
+    return () => { cancelled = true; };
+  }, [view]);
+
+  function dispatchProvider(provider: Provider, prompt: string, decision: RouteDecision) {
+    setClarification(null);
+    if (!providers.includes(provider)) return;
+    if (provider === "calendar") { void runCalendar(decision.args?.period ?? (/завтра|tomorrow/iu.test(prompt) ? "tomorrow" : "today")); return; }
+    if (provider === "notion") {
+      const query = decision.args?.query ?? prompt.replace(/^\/notion\s*/i, "").trim().slice(0, 256);
+      void runNotion(query); return;
+    }
+    const action: ItmoAction = /зач[её]тк|grades/iu.test(prompt) ? "grades" : /балл|points|scores/iu.test(prompt) ? "scores"
+      : decision.args?.period === "tomorrow" || /завтра|tomorrow/iu.test(prompt) ? "tomorrow" : "today";
+    void runItmo(action);
+  }
+
+  function routeDirect(prompt: string): boolean {
+    if (!isTauri) return false;
+    const decision = localRoute(prompt);
+    if (decision.route === "chat") return false;
+    const available = decision.candidates?.filter((p) => providers.includes(p)) ?? [];
+    if (decision.source === "rules" && decision.route !== "deny" && !providers.length) return false;
+    if (decision.route === "clarify" && !available.length) return false;
+    if (decision.route !== "deny" && decision.route !== "clarify" && !providers.includes(decision.route)) {
+      if (decision.source !== "command") return false;
+    }
+    const chatId = latestActiveChatId.current;
+    if (!chatId || !historyLoaded) return false;
+    const message: ChatMessage = { id: crypto.randomUUID(), role: "user", content: prompt };
+    updateChatMessages(chatId, (messages) => [...messages, message], prompt);
+    setDraft(""); setClarification(null);
+    if (decision.route === "deny" || (decision.route !== "clarify" && !providers.includes(decision.route))) {
+      const error = decision.route === "deny" ? (locale === "ru" ? "Изменения требуют отдельного подтверждения в карточке." : "Changes require a separate confirmation in the card.")
+        : (locale === "ru" ? "Источник не подключён." : "Source is not connected.");
+      updateChatMessages(chatId, (messages) => [...messages, { id: crypto.randomUUID(), role: "assistant", content: "", error }]);
+    } else if (decision.route === "clarify") {
+      if (available.length === 1) dispatchProvider(available[0], prompt, decision);
+      else setClarification({ chatId, prompt, decision: { ...decision, candidates: available } });
+    } else dispatchProvider(decision.route, prompt, decision);
+    return true;
+  }
+
   function updateToolCard(chatId: string, id: string, patch: Partial<ToolCard>) {
     setChats((current) => current.map((chat) => chat.id !== chatId ? chat : { ...chat,
       messages: chat.messages.map((message) => message.id !== id || !message.toolCard || message.toolCard.state !== "loading"
@@ -1182,6 +1233,7 @@ export default function App() {
 
   async function sendMessage(retry?: { userMessage: ChatMessage; assistantId: string }) {
     if (externalVerifying.current) return;
+    if (!retry && !pendingAttachments.length && draft.trim() && routeDirect(draft.trim())) return;
     const content = retry?.userMessage.content ?? draft.trim();
     const attachments = retry?.userMessage.attachments ?? pendingAttachments;
     if ((!content && !attachments.length) || activeRequest || ragBusy || status.phase !== "ready" || !activeChat || !historyLoaded) return;
@@ -1477,14 +1529,19 @@ export default function App() {
               {promptBudget.budget.visionUncertain && <span>{t("budgetVision")}</span>}
             </div>}
             {(attachmentError || ragError || searchError) && <div className="composer-error" role="alert"><span>{searchError || attachmentError || ragError}</span>{(ragError || searchError) && (draft.trim() || pendingAttachments.length) && status.phase === "ready" && !activeRequest && <button onClick={() => void sendMessage()}>{t("retryRequest")}</button>}</div>}
+            {clarification?.chatId === activeChatId && <div className="tool-card-actions" role="status">
+              <span>{locale === "ru" ? "Выберите источник" : "Choose a source"}</span>
+              {clarification.decision.candidates?.map((provider) => <button key={provider} onClick={() => dispatchProvider(provider, clarification.prompt, clarification.decision)}>{provider}</button>)}
+              <button onClick={() => setClarification(null)}>{t("cancel")}</button>
+            </div>}
             <div className="composer">
-              <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
+              <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || Boolean(activeRequest)} rows={2} />
               <div className="composer-actions">
                 {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onNotion={(query) => void runNotion(query)} onItmo={(action) => void runItmo(action)} onSettings={() => setView("integrations")} />}
                 <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
                 <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>
                 <button className={`tool-button search-toggle ${webSearchEnabled ? "active" : ""}`} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} aria-pressed={webSearchEnabled} aria-label={t("webSearch")} title={t("webSearch")}><GlobeIcon /></button>
-                {activeRequest && !searching && !ragBusy ? <button className="send-button stop-answer" onClick={() => void stopGeneration()} aria-label={t("stopAnswer")} title={t("stopAnswer")}><StopIcon /></button> : <button className="send-button" onClick={() => void sendMessage()} disabled={!historyLoaded || (!draft.trim() && !pendingAttachments.length) || status.phase !== "ready" || Boolean(activeRequest) || searching || ragBusy} aria-label={t("send")} title={t("send")}><SendIcon /></button>}
+                {activeRequest && !searching && !ragBusy ? <button className="send-button stop-answer" onClick={() => void stopGeneration()} aria-label={t("stopAnswer")} title={t("stopAnswer")}><StopIcon /></button> : <button className="send-button" onClick={() => void sendMessage()} disabled={!historyLoaded || (!draft.trim() && !pendingAttachments.length) || (status.phase !== "ready" && (!isTauri || localRoute(draft).route === "chat")) || Boolean(activeRequest) || searching || ragBusy} aria-label={t("send")} title={t("send")}><SendIcon /></button>}
               </div>
             </div>
             {ragBusy && ragBusyChatId === activeChatId && <div className="rag-disclosure" role="status">{t("ragIndexing")}</div>}

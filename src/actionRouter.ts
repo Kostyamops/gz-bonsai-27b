@@ -17,7 +17,7 @@ export interface ClassifierRequest {
 export type Classifier = (request: ClassifierRequest) => Promise<unknown>;
 
 const patterns: Record<Provider, RegExp> = {
-  itmo: /итмо|\bitmo\b|заняти[ея] в универ/iu,
+  itmo: /итмо|\bitmo\b|заняти[ея] в универ|пары (?:сегодня|завтра)|баллы итмо/iu,
   calendar: /google\s*calendar|гугл.?календар|календар[ьяеюём]|повестк/iu,
   notion: /\bnotion\b|ноушен/iu,
 };
@@ -47,6 +47,8 @@ export function localRoute(prompt: string): RouteDecision {
     return { route, source: "rules", args: { period: period(text),
       ...(route === "notion" ? { query: text.slice(0, 256) } : {}) } };
   }
+  if (/^(?:что завтра|что сегодня|what (?:is )?(?:tomorrow|today))[?!.\s]*$/iu.test(text))
+    return { route: "clarify", candidates: ["itmo", "calendar"], args: { period: /завтра|tomorrow/iu.test(text) ? "tomorrow" : "today" }, source: "rules" };
   if (/расписан|встречи завтра|schedule|agenda/iu.test(text) && readIntent.test(text))
     return { route: "clarify", candidates: ["itmo", "calendar"], source: "rules" };
   return { route: "chat", source: "rules" };

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { classifyCandidates, localRoute } from "./actionRouter";
 describe("action routing", () => {
   it.each([
+    ["пары завтра", "itmo"], ["Что завтра?", "clarify"],
     ["/itmo расписание на завтра", "itmo"], ["/cal встречи сегодня", "calendar"],
     ["/notion поиск проекта", "notion"], ["Покажи расписание на завтра", "clarify"],
     ["Какие встречи завтра, в ИТМО или календаре?", "clarify"],
