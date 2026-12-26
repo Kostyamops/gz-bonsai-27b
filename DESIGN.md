@@ -299,3 +299,7 @@ Authored icons are outline SVGs with rounded caps and joins, normally 16–20px.
 - **Don't** introduce oversized display typography, gradients as decoration, glassmorphism, or saturated accent colors.
 - **Don't** use emoji, filled icon packs, mixed stroke styles, or arbitrary corner radii.
 - **Don't** use warning, error, or stop colors outside their semantic runtime and destructive-action roles.
+
+## Темы
+
+Зелёная тема остаётся исходной. Чёрная и белая используют те же CSS-переменные поверхностей и текста. Выбор применяется до загрузки React и хранится локально. Проверка нативного WebKit и визуального контраста всех экранов остаётся отдельной ручной проверкой.
