@@ -510,3 +510,16 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .chat-view .composer .ui-button--ghost { color: var(--text); background: transparent; border: 0; }
 .chat-view .composer .ui-button[aria-pressed="true"] { color: var(--text); background: var(--selected); }
 .chat-view .composer .composer-send { margin-left: auto; }
+
+.catalog-group { margin-block: var(--space-5); }
+.catalog-group h3 { font-size: var(--font-control); color: var(--secondary); margin: 0 0 var(--space-2); }
+.catalog-list { display: grid; gap: var(--space-2); }
+.model-row { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-control); padding: var(--space-3); background: var(--raised); }
+.model-row--selected { border-color: var(--control-border); }
+.model-row .ui-row { flex-wrap: wrap; }
+.model-row .ui-row__body { flex: 1 1 240px; min-width: 0; }
+.catalog-recommended { margin-inline-start: var(--space-2); color: var(--success); font-size: var(--font-caption); }
+.catalog-meta, .model-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.catalog-meta { color: var(--secondary); font-size: var(--font-caption); }
+.model-row-actions { justify-content: flex-end; margin-top: var(--space-2); }
+.model-row-progress { display: grid; gap: var(--space-1); margin-top: var(--space-2); color: var(--secondary); font-size: var(--font-caption); }

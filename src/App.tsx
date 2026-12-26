@@ -29,6 +29,7 @@ import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
 import { Button, IconButton, ConfirmDialog, EmptyState, TextField } from "./ui";
 import { ChatHistoryRow, historyDay } from "./sidebar/ChatHistoryRow";
+import { ModelRow } from "./models/ModelRow";
 import { ShellNavigation } from "./layout/ShellNavigation";
 import { ModelPicker } from "./chat/ModelPicker";
 import { ChatHeader } from "./chat/ChatHeader";
@@ -1602,25 +1603,49 @@ export default function App() {
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
           {modelPath && <details className="chat-context-settings"><summary>{t("context")} · {contextSize} {t("contextTokens")}</summary><ContextSettings key={`${selectedContextKey}-models-${contextSize}-${automaticContext}`} locale={locale} selected={contextSize} automatic={automaticContext} limit={contextLimit} active={status.phase === "ready" ? status.contextSize : null} disabled={Boolean(activeRequest || ragBusy || externalBusy || activeDownload || removingModelId) || status.phase === "starting" || status.phase === "stopping"} onApply={applyContext} onRestore={status.phase === "error" && lastWorkingContexts.current[selectedContextKey] ? restoreContext : undefined} /></details>}
           <div className="system-strip"><div><small>{t("system")}</small><strong>{systemInfo?.chip ?? "—"}</strong><span>{systemInfo?.architecture ?? "—"} · macOS {systemInfo?.macosVersion ?? "—"}</span></div><div><small>{t("memory")}</small><strong>{formatBytes(systemInfo?.memoryBytes ?? 0, locale)}</strong></div><div><small>{t("disk")}</small><strong>{formatBytes(systemInfo?.freeDiskBytes ?? 0, locale)}</strong></div></div>
-          {customModelSelected ? <section className="quick-start"><div><h2>{t("advancedSetup")}</h2><strong>{fileName(modelPath)}</strong></div><div className="quick-start-actions">{status.phase === "ready" ? <><button className="primary" onClick={() => setView("chat")}>{t("openChat")}</button><button className="quiet" onClick={() => void stopServer()} disabled={Boolean(activeRequest)}>{t("stopModel")}</button></> : <button className="primary" disabled={!canStart} onClick={() => void startServer()}>{status.phase === "starting" ? t("starting") : t("start")}</button>}</div></section> : quickStartModel && <section className="quick-start"><div><h2>{t("firstRunTitle")}</h2><strong>{quickStartModel.name}</strong><ModelLineage model={quickStartModel} locale={locale} /></div><div className="quick-start-actions">{status.phase === "ready" ? <><button className="primary" onClick={() => setView("chat")}>{t("openChat")}</button><button className="quiet" onClick={() => void stopServer()} disabled={Boolean(activeRequest)}>{t("stopModel")}</button></> : !quickStartModel.installed ? <button className="primary" disabled={modelActionsLocked} onClick={() => void installManagedModel(quickStartModel)}>{downloadProgress[quickStartModel.id]?.phase === "paused" ? t("resume") : t("install")}</button> : modelPath !== quickStartModel.installedPath ? <button className="primary" disabled={modelActionsLocked} onClick={() => useManagedModel(quickStartModel)}>{t("useModel")}</button> : <button className="primary" disabled={!canStart} onClick={() => void startServer()}>{status.phase === "starting" ? t("starting") : t("start")}</button>}</div></section>}
-          {!customModelSelected && quickStartModel && activeDownload === quickStartModel.id && <div className="quick-progress" role="status"><span>{t("downloading")} {downloadProgress[quickStartModel.id]?.totalBytes ? Math.round((downloadProgress[quickStartModel.id].downloadedBytes / downloadProgress[quickStartModel.id].totalBytes) * 100) : 0}%</span><progress max="100" value={downloadProgress[quickStartModel.id]?.totalBytes ? (downloadProgress[quickStartModel.id].downloadedBytes / downloadProgress[quickStartModel.id].totalBytes) * 100 : 0} /><button onClick={() => void pauseDownload(quickStartModel.id)}>{t("pause")}</button><button onClick={() => void cancelDownload(quickStartModel.id)}>{t("cancel")}</button></div>}
+          {customModelSelected && <section className="quick-start"><div><h2>{t("advancedSetup")}</h2><strong>{fileName(modelPath)}</strong></div><div className="quick-start-actions">{status.phase === "ready" ? <><Button onClick={() => setView("chat")}>{t("openChat")}</Button><Button onClick={() => void stopServer()} disabled={Boolean(activeRequest)}>{t("stopModel")}</Button></> : <Button disabled={!canStart} onClick={() => void startServer()}>{status.phase === "starting" ? t("starting") : t("start")}</Button>}</div></section>}
           <section className="endpoint-card"><div><small>{t("openAiEndpoint")}</small><strong>http://127.0.0.1:{port}/v1</strong></div><div><span className={`endpoint-state ${status.phase === "ready" ? "ready" : ""}`}>{status.phase === "ready" ? t("available") : t("offline")}</span><button className="quiet" onClick={copyEndpoint}>{endpointCopied ? t("endpointCopied") : t("copyEndpoint")}</button></div></section>
           <section className="catalog-section">
             <div className="section-heading"><div><h2>{t("catalogTitle")}</h2><p>{t("catalogDescription")}</p></div>{catalog && <span className={`runtime-pill ${catalog.runtimeInstalled ? "ready" : ""}`}>{catalog.runtimeInstalled ? t("runtimeIncluded") : t("runtimeMissing")}</span>}</div>
             {["ready", "starting", "stopping"].includes(status.phase) && <p>{t("removeModelHint")}</p>}
-            <details className="other-models" open><summary><span>{t("otherModels")}</span><ChevronIcon /></summary><div className="model-grid">{catalog?.models.map((model) => {
-              const isActive = activeDownload === model.id || activeDownload === `${model.id}-vision`;
-              const progress = downloadProgress[activeDownload === `${model.id}-vision` ? `${model.id}-vision` : model.id];
-              const percent = progress?.totalBytes ? Math.min(100, Math.round(progress.downloadedBytes / progress.totalBytes * 100)) : 0;
-              const selected = model.installedPath === modelPath;
-              return <article className={`model-card ${recommendedModel?.id === model.id ? "recommended" : ""}`} key={model.id}>
-                <div className="model-card-title"><div><strong>{model.name}</strong>{recommendedModel?.id === model.id && <span>{t("recommended")}</span>}</div><small>{formatBytes(model.sizeBytes, locale)}</small></div>
-                <ModelLineage model={model} locale={locale} />
-                <div className="model-meta"><span>{t("memoryEstimate")}: {formatBytes(model.estimatedMemoryBytes, locale)}+</span><span>{t("context")}: {model.contextSize / 1024}K</span><span>{model.visionCapable ? t("textAndImages") : t("textOnly")}</span></div>
-                {isActive && progress && <div className="download-state"><div><span>{progress.phase === "verifying" ? t("verifying") : t("downloading")}</span><strong>{percent}%</strong></div><progress max="100" value={percent} /></div>}
-                <div className="model-actions">{isActive ? <><button className="quiet" onClick={() => activeDownload && pauseDownload(activeDownload)}>{t("pause")}</button><button className="quiet danger" onClick={() => activeDownload && cancelDownload(activeDownload)}>{t("cancel")}</button></> : model.installed ? <>{model.visionCapable && !model.projectorInstalled && <button className="quiet install" onClick={() => installManagedProjector(model)} disabled={modelActionsLocked}>{downloadProgress[`${model.id}-vision`]?.phase === "paused" ? t("resume") : t("installVision")}</button>}<button className="quiet" onClick={() => useManagedModel(model)} disabled={selected || modelActionsLocked}>{selected ? t("selected") : t("useModel")}</button><button className="quiet danger" onClick={() => setRemovalCandidate(model)} disabled={modelActionsLocked}>{removingModelId === model.id ? t("removingModel") : t("remove")}</button></> : <button className="quiet install" onClick={() => installManagedModel(model)} disabled={modelActionsLocked}>{progress?.phase === "paused" ? t("resume") : t("install")}</button>}</div>
-              </article>;
-            })}</div></details>
+            {([true, false] as const).map(installed => {
+              const models = catalog?.models.filter(model => model.installed === installed) ?? [];
+              if (!models.length) return null;
+              return <section className="catalog-group" key={String(installed)}>
+                <h3>{t(installed ? "installedModels" : "availableModels")}</h3>
+                <div className="catalog-list">{models.map(model => {
+                  const visionId = `${model.id}-vision`;
+                  const downloadId = activeDownload === visionId || downloadProgress[visionId]?.phase === "paused" ? visionId : model.id;
+                  const progress = downloadProgress[downloadId];
+                  const isActive = activeDownload === model.id || activeDownload === visionId;
+                  const paused = progress?.phase === "paused";
+                  const selected = Boolean(model.installedPath && model.installedPath === modelPath);
+                  const percent = progress?.totalBytes > 0 ? Math.min(100, Math.round(progress.downloadedBytes / progress.totalBytes * 100)) : undefined;
+                  const progressLabel = progress?.phase === "verifying" ? t("verifying") : paused ? t("downloadPaused") : t("downloading");
+                  return <ModelRow key={model.id} selected={selected}
+                    title={<><strong>{model.name}</strong>{recommendedModel?.id === model.id && <span className="catalog-recommended">{t("recommended")}</span>}</>}
+                    status={selected ? t("selected") : installed ? t("available") : undefined}
+                    detail={<><ModelLineage model={model} locale={locale} />
+                      <div className="catalog-meta"><span>{model.sizeBytes > 0 ? formatBytes(model.sizeBytes, locale) : "—"}</span>
+                        <span>{t("memoryEstimate")}: {formatBytes(model.estimatedMemoryBytes, locale)}+</span>
+                        <span>{t("context")}: {model.contextSize / 1024}K</span><span>{model.visionCapable ? t("textAndImages") : t("textOnly")}</span></div></>}
+                    progress={(isActive || paused) ? { label: progressLabel, value: progress?.phase === "verifying" ? undefined : percent } : undefined}
+                    actions={isActive ? <>
+                      {progress?.phase !== "verifying" && <Button onClick={() => void pauseDownload(downloadId)}>{t("pause")}</Button>}
+                      <Button variant="danger" onClick={() => void cancelDownload(downloadId)}>{t("cancel")}</Button>
+                    </> : <>
+                      {paused && <Button variant="danger" onClick={() => void cancelDownload(downloadId)}>{t("cancel")}</Button>}
+                      {model.visionCapable && installed && !model.projectorInstalled && <Button disabled={modelActionsLocked} onClick={() => void installManagedProjector(model)}>{downloadProgress[visionId]?.phase === "paused" ? t("resume") : t("installVision")}</Button>}
+                      {installed ? <>
+                        {!selected && <Button disabled={modelActionsLocked} onClick={() => useManagedModel(model)}>{t("useModel")}</Button>}
+                        {selected && (status.phase === "ready" ? <Button disabled={Boolean(activeRequest)} onClick={() => void stopServer()}>{t("stopModel")}</Button>
+                          : <Button disabled={!canStart} onClick={() => void startServer()}>{status.phase === "starting" ? t("starting") : t("start")}</Button>)}
+                        <Button variant="danger" disabled={modelActionsLocked} onClick={() => setRemovalCandidate(model)}>{removingModelId === model.id ? t("removingModel") : t("remove")}</Button>
+                      </> : <Button variant="primary" disabled={modelActionsLocked} onClick={() => void installManagedModel(model)}>{paused ? t("resume") : t("install")}</Button>}
+                    </>} />;
+                })}</div>
+              </section>;
+            })}
             {installError && <p className="status-detail" role="alert">{installError}</p>}
           </section>
           <ExternalProfilesPanel locale={locale} profiles={externalProfiles} disabled={modelActionsLocked} selectedPath={modelPath} onProfiles={updateExternalProfiles} onSelect={selectExternalProfile} onRemove={removeExternalProfile} onVerify={verifyExternalProfile} />
