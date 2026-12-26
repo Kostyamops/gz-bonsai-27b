@@ -1,3 +1,4 @@
+import { ResponseActivity } from "./prism/ResponseActivity";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -1562,7 +1563,12 @@ export default function App() {
                     onPage={message.toolCard.kind === "notion" ? (pageId) => invoke<string>("notion_page", { pageId }) : undefined}
                     onRefresh={toolRuns.current.has(message.id) ? () => { const run = toolRuns.current.get(message.id); if (run) void runTool(run); } : undefined}
                     onAsk={() => { setDraft((locale === "ru" ? "Вопрос по данным карточки: " : "Question about these card data: ") + cardExcerpt(message.toolCard!)); }} />}
-                  {message.role === "assistant" ? message.content ? <MarkdownMessage locale={locale}>{message.content}</MarkdownMessage> : activeRequest === message.id ? <GeneratingIndicator label={t("generating")} /> : null : <div className="plain-message">{message.content}</div>}
+                  {message.role === "assistant"
+                    ? <>{message.content && <MarkdownMessage locale={locale}>{message.content}</MarkdownMessage>}
+                        {activeRequest === message.id && !message.error &&
+                          <ResponseActivity locale={locale} length={message.content.length} />}
+                      </>
+                    : <div className="plain-message">{message.content}</div>}
                   {message.error && <div className="message-error" role="alert"><span>{message.error}</span>{messages.at(-1)?.id === message.id && status.phase === "ready" && <Button onClick={() => void retryMessage(message.id)}>{t("retryAnswer")}</Button>}</div>}
                   {sources?.length ? <div className="sources"><small>{t("sources")}</small>{sources.map((source, index) => <ExternalLink href={source.url} key={`${message.id}-${index}-${source.url}`}>{index + 1}. {source.title}{source.age ? ` · ${source.age}` : ""}</ExternalLink>)}<em>{t("sourcesSessionOnly")}</em></div> : null}
                   {message.documentSources?.length ? <div className="document-sources"><small>{t("documentSources")}</small>{groupDocumentSources(message.documentSources).map((group) => <details className="document-source" key={group.documentId}><summary>[{group.labels.join(", ")}] {group.documentName} · {group.fullDocument ? t("ragWhole") : t("ragSelected")}</summary><div>{group.sources.map((source) => <p key={source.chunkId}>{!source.fullDocument && `${t("fragment")} ${source.ordinal}: `}{source.excerpt}</p>)}</div></details>)}</div> : null}
@@ -1701,10 +1707,6 @@ function ConfirmationDialog({ title, description, locale, busy, onClose, onConfi
 
 function FileField({ label, value, empty, choose, onChoose, disabled }: { label: string; value: string; empty: string; choose: string; onChoose: () => void; disabled?: boolean }) {
   return <div className="file-field"><label>{label}</label><Button onClick={onChoose} disabled={disabled} title={value || empty} aria-label={`${label}: ${choose}`}><span className={value ? "" : "placeholder"}>{value ? fileName(value) : empty}</span><strong>{choose}</strong></Button>{value && <code className="file-field-path">{value}</code>}</div>;
-}
-
-function GeneratingIndicator({ label }: { label: string }) {
-  return <div className="generating-indicator" role="status" aria-live="polite"><span>{label}</span><span className="generating-dots" aria-hidden="true"><i /><i /><i /></span></div>;
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) { return <div><span>{label}</span><strong>{value}</strong></div>; }

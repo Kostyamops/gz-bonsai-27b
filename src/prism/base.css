@@ -1,0 +1,48 @@
+.response-activity {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 28px;
+  margin-top: var(--space-3);
+  font-size: var(--font-control);
+  color: var(--secondary);
+}
+.rhythm-bars { display: flex; align-items: center; gap: 3px; }
+.rhythm-bars i { width: 2px; height: 6px; border-radius: 2px; background: currentColor; }
+.rhythm-bars i:nth-child(even) { height: 13px; }
+.rhythm-bars i:nth-child(3) { height: 20px; }
+.rhythm-wave { display: none; }
+:root[data-theme="prism"] .response-activity { color: var(--rhythm-light); }
+:root[data-theme="prism"] .rhythm-wave {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  right: calc(100% + 10px);
+  width: clamp(20px, calc((100vw - 1100px) / 2), 180px);
+  height: 48px;
+  border-top: 2px solid currentColor;
+  border-radius: 50%;
+  transform: translateY(13px) rotate(10deg);
+  filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 14px currentColor);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme="prism"] [data-receiving="true"] .rhythm-wave {
+    animation: rhythm-pulse 850ms ease-in-out infinite alternate;
+  }
+}
+@keyframes rhythm-pulse { from { opacity: .46; } to { opacity: 1; } }
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  :root[data-theme="prism"] .rhythm-wave { display: none; }
+}
+
+/* Shared edges for transcript and composer. Keep the two scroll regions independent. */
+.chat-view .conversation {
+  padding-inline: max(var(--space-4), calc((100% - var(--chat-width)) / 2));
+}
+.chat-view .conversation .message { max-width: var(--chat-width); }
+.chat-view .composer-wrap {
+  width: min(100%, calc(var(--chat-width) + 2 * var(--space-4)));
+}
+:root[data-theme="black"] .chat-view .message.user .plain-message { background: var(--selected); }
+:root[data-theme="white"] .chat-view .message.user .plain-message { background: var(--hover); }

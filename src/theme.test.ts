@@ -16,17 +16,17 @@ describe("theme preference", () => {
     localStorage.setItem("bonsai-local-theme", theme);
     initialize(localStorage);
     expect(document.documentElement.dataset.theme).toBe(theme);
-    expect(document.documentElement.style.colorScheme).toBe(theme === "black" ? "dark" : "light");
+    expect(document.documentElement.style.colorScheme).toBe(theme === "white" ? "light" : "dark");
     expect(readTheme()).toBe(theme);
   });
 
-  it("falls back to green for an unknown or inaccessible preference", () => {
+  it("falls back to prism for an unknown or inaccessible preference", () => {
     const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
-    for (const storage of [{ getItem: () => "invalid" }, blocked]) {
+    for (const storage of [{ getItem: () => "green" }, { getItem: () => "invalid" }, blocked]) {
       vi.stubGlobal("localStorage", storage);
       initialize(storage as unknown as Storage);
-      expect(document.documentElement.dataset.theme).toBe("green");
-      expect(readTheme()).toBe("green");
+      expect(document.documentElement.dataset.theme).toBe("prism");
+      expect(readTheme()).toBe("prism");
     }
     vi.unstubAllGlobals();
   });

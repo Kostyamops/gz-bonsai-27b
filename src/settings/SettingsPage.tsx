@@ -25,7 +25,7 @@ export function SettingsPage({ locale, theme, onLocale, onTheme, navigate }: {
           <div className="settings-theme-options">
             {themes.map(item => <Button key={item} variant={theme === item ? "secondary" : "ghost"} aria-pressed={theme === item} onClick={() => onTheme(item)}>
               <span className={`settings-theme-preview settings-theme-preview--${item}`} aria-hidden="true" />
-              {t(item === "white" ? "themeWhite" : item === "green" ? "themeGreen" : "themeBlack")}
+              {t(item === "white" ? "themeWhite" : item === "prism" ? "themePrism" : "themeBlack")}
             </Button>)}
           </div>
         </Section>

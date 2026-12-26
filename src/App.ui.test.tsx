@@ -299,9 +299,14 @@ describe('rendered navigation and chat history', () => {
     await user.type(screen.getByRole('textbox'),'Test prompt'); await user.click(screen.getByRole('button',{name:'Отправить'}));
     await waitFor(()=>expect(ipc.invoke.mock.calls.some(([cmd])=>cmd==='stream_chat')).toBe(true));
     const call=ipc.invoke.mock.calls.find(([cmd])=>cmd==='stream_chat')!; const requestId=call[1].request.requestId;
+    expect(screen.getByText('Bonsai готовит ответ')).toBeTruthy();
+    await emit('chat-token',{requestId:'unrelated',content:'Ignored answer'});
+    expect(screen.queryByText('Bonsai пишет…')).toBeNull();
     await emit('chat-token',{requestId,content:'Partial answer'}); await screen.findByText('Partial answer');
+    expect(screen.getByText('Bonsai пишет…')).toBeTruthy();
     await user.click(screen.getByRole('button',{name:'Остановить ответ'})); expect(ipc.invoke).toHaveBeenCalledWith('cancel_chat',{requestId});
     await act(async()=>reject(new Error('CHAT_CANCELLED'))); await screen.findByText('Генерация остановлена.'); expect(screen.getByText('Partial answer')).toBeTruthy();
+    expect(screen.queryByText('Bonsai пишет…')).toBeNull();
     streamWait=Promise.resolve(null); await user.click(screen.getByRole('button',{name:'Повторить ответ'}));
     await waitFor(()=>expect(ipc.invoke.mock.calls.filter(([cmd])=>cmd==='stream_chat')).toHaveLength(2)); expect(screen.getAllByText('Test prompt')).toHaveLength(1);
   });
