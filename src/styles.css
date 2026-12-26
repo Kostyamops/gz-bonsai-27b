@@ -1,4 +1,3 @@
-:root { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, sans-serif; color: var(--tone-0); background: var(--tone-1); font-synthesis: none; text-rendering: optimizeLegibility; }
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; margin: 0; }
 body { min-width: 760px; overflow: hidden; }

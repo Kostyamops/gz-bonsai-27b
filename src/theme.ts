@@ -1,5 +1,5 @@
 export type Theme = "green" | "black" | "white";
-export const themes: Theme[] = ["green", "black", "white"];
+export const themes: Theme[] = ["white", "green", "black"];
 export function readTheme(): Theme {
   try {
     const value = localStorage.getItem("bonsai-local-theme");
