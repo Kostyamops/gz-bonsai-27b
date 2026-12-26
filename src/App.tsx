@@ -326,6 +326,14 @@ export default function App() {
   const ragError = ragErrorsByChat[activeChatId ?? ""] ?? null;
   const pendingFileChoicePaths = pendingFileChoice?.chatId === activeChatId ? pendingFileChoice.paths : [];
   const messages = activeChat?.messages ?? [];
+  const conversationRef = useRef<HTMLDivElement>(null);
+  const followConversation = useRef(true);
+  useLayoutEffect(() => { followConversation.current = true; }, [activeChatId]);
+  useLayoutEffect(() => {
+    const element = conversationRef.current;
+    if (element && followConversation.current) element.scrollTop = element.scrollHeight;
+  }, [messages, activeChatId]);
+
   const chatMetrics = useMemo(
     () => summarizeMetrics(messages.map((message) => message.role === "assistant" ? message.metrics : undefined)),
     [messages],
@@ -1517,7 +1525,11 @@ export default function App() {
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
           {modelPath && <details className="chat-context-settings"><summary>{t("context")} · {contextSize} {t("contextTokens")}</summary><ContextSettings key={`${selectedContextKey}-chat-${contextSize}-${automaticContext}`} locale={locale} selected={contextSize} automatic={automaticContext} limit={contextLimit} active={status.phase === "ready" ? status.contextSize : null} disabled={Boolean(activeRequest || ragBusy || externalBusy || activeDownload || removingModelId) || status.phase === "starting" || status.phase === "stopping"} onApply={applyContext} onRestore={status.phase === "error" && lastWorkingContexts.current[selectedContextKey] ? restoreContext : undefined} /></details>}
           <ItmoPanel locale={locale} available={isTauri} />
-          <div className={`conversation ${messages.length === 0 ? "is-empty" : ""}`}>
+          <div ref={conversationRef} className={`conversation ${messages.length === 0 ? "is-empty" : ""}`}
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              followConversation.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+            }}>
             {messages.length === 0 ? <ChatEmpty locale={locale} state={emptyState} model={emptyModel}
               size={!modelConfigured && quickStartModel ? formatBytes(quickStartModel.sizeBytes, locale) : undefined}
               error={emptyState === "error" && status.detail && !status.detail.startsWith("PORT_IN_USE:") ? runtimeDetail(status.detail) : (emptyState === "unavailable" || emptyState === "install") ? installError ?? undefined : undefined}
@@ -1526,7 +1538,6 @@ export default function App() {
               onCatalog={() => setView("models")} /> : messages.map((message) => {
               const sources = ephemeralSources[message.id] ?? message.sources;
               return <article className={`message ${message.role}`} key={message.id}>
-                <div className="avatar">{message.role === "user" ? "GZ" : <Logo small />}</div>
                 <div className="message-body">
                   <div className="message-role">{message.role === "user" ? t("you") : t("assistant")}</div>
                   {message.attachments?.length ? <div className="message-attachments">{message.attachments.map((attachment) => attachment.kind === "image" ? <img key={attachment.id} src={attachment.content} alt={attachment.name} /> : <span key={attachment.id}>{attachment.name}</span>)}</div> : null}
@@ -1535,7 +1546,7 @@ export default function App() {
                     onPage={message.toolCard.kind === "notion" ? (pageId) => invoke<string>("notion_page", { pageId }) : undefined}
                     onRefresh={toolRuns.current.has(message.id) ? () => { const run = toolRuns.current.get(message.id); if (run) void runTool(run); } : undefined}
                     onAsk={() => { setDraft((locale === "ru" ? "Вопрос по данным карточки: " : "Question about these card data: ") + cardExcerpt(message.toolCard!)); }} />}
-                  {message.role === "assistant" ? message.content ? <MarkdownMessage>{message.content}</MarkdownMessage> : activeRequest === message.id ? <GeneratingIndicator label={t("generating")} /> : null : <div className="plain-message">{message.content}</div>}
+                  {message.role === "assistant" ? message.content ? <MarkdownMessage locale={locale}>{message.content}</MarkdownMessage> : activeRequest === message.id ? <GeneratingIndicator label={t("generating")} /> : null : <div className="plain-message">{message.content}</div>}
                   {message.error && <div className="message-error" role="alert"><span>{message.error}</span>{messages.at(-1)?.id === message.id && status.phase === "ready" && <button onClick={() => void retryMessage(message.id)}>{t("retryAnswer")}</button>}</div>}
                   {sources?.length ? <div className="sources"><small>{t("sources")}</small>{sources.map((source, index) => <ExternalLink href={source.url} key={`${message.id}-${index}-${source.url}`}>{index + 1}. {source.title}{source.age ? ` · ${source.age}` : ""}</ExternalLink>)}<em>{t("sourcesSessionOnly")}</em></div> : null}
                   {message.documentSources?.length ? <div className="document-sources"><small>{t("documentSources")}</small>{groupDocumentSources(message.documentSources).map((group) => <details className="document-source" key={group.documentId}><summary>[{group.labels.join(", ")}] {group.documentName} · {group.fullDocument ? t("ragWhole") : t("ragSelected")}</summary><div>{group.sources.map((source) => <p key={source.chunkId}>{!source.fullDocument && `${t("fragment")} ${source.ordinal}: `}{source.excerpt}</p>)}</div></details>)}</div> : null}

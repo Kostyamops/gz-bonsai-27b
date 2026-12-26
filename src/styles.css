@@ -473,3 +473,27 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .chat-empty p { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }
 .chat-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
 .chat-empty .ui-progress { width: 100%; }
+
+.chat-view .conversation { padding: var(--space-6) max(var(--space-4), calc((100% - 760px) / 2)); }
+.chat-view .conversation.is-empty { padding-block: var(--space-6); }
+.conversation .message { display: block; max-width: 760px; margin: 0 auto var(--space-6); color: var(--text); font-size: var(--font-body); line-height: var(--line-body); overflow-wrap: anywhere; }
+.message .message-body { min-width: 0; }
+.message.user .message-body { display: grid; justify-items: end; }
+.message.user .plain-message { max-width: 85%; padding: var(--space-2) var(--space-3); background: var(--field); border-radius: var(--radius-dialog); }
+.message-role { margin-bottom: var(--space-1); color: var(--muted); font-size: var(--font-caption); line-height: var(--line-caption); font-weight: 500; }
+.message.user .message-attachments { justify-content: flex-end; }
+.message .markdown { min-width: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown blockquote { margin: 0 0 var(--space-3); }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4 { margin: var(--space-5) 0 var(--space-2); font-weight: 600; font-size: var(--font-control); line-height: var(--line-control); }
+.markdown h1 { font-size: var(--font-page); line-height: var(--line-page); }
+.markdown blockquote { border-left: 2px solid var(--control-border); color: var(--secondary); padding-left: var(--space-3); }
+.markdown code { font-size: var(--font-code); line-height: var(--line-code); background: var(--field); }
+.markdown pre { margin: 0; overflow-x: auto; padding: var(--space-3); background: var(--field); color: var(--text); font-size: var(--font-code); line-height: var(--line-code); }
+.markdown pre code { padding: 0; background: transparent; }
+.markdown-code-block { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; margin-bottom: var(--space-3); }
+.markdown-code-actions { display: flex; justify-content: flex-end; background: var(--field); }
+.markdown-code-actions .ui-button { min-height: 32px; font-size: var(--font-caption); }
+.markdown-table-scroll { max-width: 100%; overflow-x: auto; margin-bottom: var(--space-3); }
+.markdown table { border-collapse: collapse; }
+.markdown th, .markdown td { padding: var(--space-2); border: 1px solid var(--line); text-align: left; }
+.message-metrics, .sources, .document-sources { color: var(--muted); font-size: var(--font-caption); line-height: var(--line-caption); }
