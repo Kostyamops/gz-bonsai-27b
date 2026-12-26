@@ -2,6 +2,10 @@ mod mcp_bindings;
 pub mod mcp_client;
 mod mcp_http;
 mod mcp_profiles;
+mod mcp_writes;
+#[path = "mcp/confirmation.rs"]
+#[allow(dead_code)]
+mod write_confirmation;
 use futures_util::StreamExt;
 mod diagnostics;
 mod external;
@@ -1234,6 +1238,10 @@ pub fn run() {
             external::save_external_profile,
             external::remove_external_profile,
             external::external_engine_version,
+            mcp_profiles::mcp_write_permission,
+            mcp_writes::write_prepare,
+            mcp_writes::write_cancel,
+            mcp_writes::write_execute,
             mcp_bindings::notion_binding,
             mcp_bindings::notion_save,
             mcp_bindings::notion_search,

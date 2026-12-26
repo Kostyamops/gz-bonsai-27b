@@ -5,7 +5,7 @@ import type { Locale } from "./i18n";
 import { ProviderSettings } from "./ProviderSettings";
 import "./integrations.css";
 
-interface Profile { id: string; name: string; command: string; args: string[]; envNames: string[]; enabled: boolean; readTools: string[]; url?: string | null }
+interface Profile { id: string; name: string; command: string; args: string[]; envNames: string[]; enabled: boolean; readTools: string[]; writeTools?: string[]; url?: string | null }
 interface Preview { name: string; command: string; args: string[]; envNames: string[] }
 export interface Tool { name: string; inputSchema: Record<string, unknown> }
 const known = new Set(["itmo_get_schedule", "bars_get_scores", "itmo_get_grades", "list_calendars", "list_events", "search", "retrieve_page", "query_database"]);
@@ -16,14 +16,14 @@ const copy = {
     save: "Сохранить подключение", refresh: "Обновить инструменты", enabled: "Включено", remove: "Удалить профиль",
     tools: "Инструменты", allow: "Разрешить известные чтения", error: "Не удалось выполнить операцию. Проверьте конфигурацию и доступ к Keychain.",
     remote: "Подключить URL", url: "Адрес MCP", clientId: "Client ID (если требуется)", loopback: "Разрешить HTTP на loopback для разработки", login: "Войти в браузере", logout: "Удалить авторизацию", cancel: "Отменить вход",
-    ready: "Готово", env: "Переменные окружения", search: "Поиск инструментов", deleteConfirm: "Удалить профиль и его секреты?" },
+    write: "Разрешить создание", ready: "Готово", env: "Переменные окружения", search: "Поиск инструментов", deleteConfirm: "Удалить профиль и его секреты?" },
   en: { title: "Integrations", hint: "Connect trusted MCP servers only. Commands can access your user files.",
     name: "Name", command: "Executable", args: "Arguments JSON", choose: "Choose file", manual: "Connect command",
     import: "Import mcpServers JSON", preview: "Review configuration", confirm: "I approve running this code. npx may download a package.",
     save: "Save connection", refresh: "Refresh tools", enabled: "Enabled", remove: "Remove profile",
     tools: "Tools", allow: "Allow known reads", error: "Operation failed. Check the configuration and Keychain access.",
     remote: "Connect URL", url: "MCP URL", clientId: "Client ID (if required)", loopback: "Allow loopback HTTP for development", login: "Sign in with browser", logout: "Remove authorization", cancel: "Cancel sign-in",
-    ready: "Ready", env: "Environment variables", search: "Search tools", deleteConfirm: "Remove profile and its secrets?" },
+    write: "Allow creation", ready: "Ready", env: "Environment variables", search: "Search tools", deleteConfirm: "Remove profile and its secrets?" },
 } as const;
 
 export function Integrations({ locale, available }: { locale: Locale; available: boolean }) {
@@ -99,6 +99,11 @@ export function Integrations({ locale, available }: { locale: Locale; available:
       setTools((old) => ({ ...old, [id]: list })); setMessage(t.ready);
     } catch { setMessage(t.error); } finally { setBusy(false); }
   }
+  async function writePermission(id: string, tool: string, allowed: boolean) {
+    setBusy(true);
+    try { setProfiles(await invoke<Profile[]>("mcp_write_permission", { id, tool, allowed })); }
+    catch { setMessage(t.error); } finally { setBusy(false); }
+  }
   async function remove(id: string) {
     if (!window.confirm(t.deleteConfirm)) return;
     setBusy(true);
@@ -152,6 +157,10 @@ export function Integrations({ locale, available }: { locale: Locale; available:
           <input type="checkbox" checked={p.readTools.includes(tool.name)} disabled={busy || !known.has(tool.name)}
             onChange={(e) => void update(p, true, e.target.checked ? [...p.readTools, tool.name] : p.readTools.filter((n) => n !== tool.name))} />
           {tool.name} {known.has(tool.name) && <small>{t.allow}</small>}
+        </label>)}
+        {tools[p.id].filter((tool) => ["create_event", "create_page"].includes(tool.name)).map((tool) => <label key={"write" + tool.name}>
+          <input type="checkbox" disabled={busy} checked={p.writeTools?.includes(tool.name) ?? false}
+            onChange={(e) => void writePermission(p.id, tool.name, e.target.checked)} />{t.write} · {tool.name}
         </label>)}</>}
     </article>)}
   </section>;

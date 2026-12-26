@@ -25,6 +25,8 @@ pub struct ServerProfile {
     pub enabled: bool,
     #[serde(default)]
     pub read_tools: Vec<String>,
+    #[serde(default)]
+    pub write_tools: Vec<String>,
 }
 
 pub fn validate_arguments(tool: &ToolSpec, arguments: &Value) -> Result<(), String> {
@@ -126,6 +128,7 @@ mod tests {
             env_names: vec![],
             enabled: true,
             read_tools: vec!["read".into()],
+            write_tools: vec![],
         };
         let tools = with_stdio(&profile, &[], None).await.unwrap();
         assert_eq!(tools.as_array().unwrap().len(), 2);

@@ -23,12 +23,13 @@ const labels = {
 interface Props {
   locale: Locale;
   initial: WriteRequest;
+  destination?: string;
   prepare: (request: WriteRequest) => Promise<string>;
   cancel: (token: string) => Promise<void>;
   execute: (token: string, request: WriteRequest) => Promise<{ url?: string; unknown?: boolean }>;
 }
 
-export function WriteDraftForm({ locale, initial, prepare, cancel, execute }: Props) {
+export function WriteDraftForm({ locale, initial, destination, prepare, cancel, execute }: Props) {
   const t = labels[locale];
   const [request, setRequest] = useState(initial);
   const [token, setToken] = useState<string | null>(null);
@@ -59,7 +60,10 @@ export function WriteDraftForm({ locale, initial, prepare, cancel, execute }: Pr
     try {
       const outcome = await execute(currentToken, request);
       setResult(outcome.unknown ? "unknown" : "success");
-      setUrl(outcome.url && /^https:\/\//i.test(outcome.url) ? outcome.url : undefined);
+      try {
+        const link = outcome.url ? new URL(outcome.url) : null;
+        setUrl(link?.protocol === "https:" && !link.username && !link.password ? link.href : undefined);
+      } catch { setUrl(undefined); }
     } catch { setResult("unknown"); }
     finally { inFlight.current = false; setBusy(false); }
   }
@@ -69,7 +73,7 @@ export function WriteDraftForm({ locale, initial, prepare, cancel, execute }: Pr
   }
   return <section className="write-draft">
     <strong>{request.draft.operation === "create_event" ? t.event : t.task}</strong>
-    <p>{t.destination} · {request.profileId}</p>
+    <p>{t.destination} · {destination ?? request.profileId}</p>
     {fields.map((field) => <label key={field}>{t[field]}
       <input value={String((request.draft as unknown as Record<string, unknown>)[field] ?? "")}
         disabled={busy || result === "success" || result === "unknown"}

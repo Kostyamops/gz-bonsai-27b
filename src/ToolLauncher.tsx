@@ -2,7 +2,9 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Locale } from "./i18n";
 import type { Tool } from "./Integrations";
-interface Profile { id: string; name: string; enabled: boolean; readTools: string[] }
+import { ConnectedWriteForm, emptyWrite } from "./ConnectedWriteForm";
+import type { WriteRequest } from "./WriteDraftForm";
+interface Profile { id: string; name: string; enabled: boolean; readTools: string[]; writeTools?: string[] }
 export type Period = "today" | "tomorrow" | "week";
 export interface ToolRun { profile: string; tool: string; args: Record<string, unknown>; token?: string }
 const labels = {
@@ -12,6 +14,7 @@ const labels = {
 interface Field { type?: string; enum?: unknown[]; description?: string }
 export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void; onCalendar: (period: Period) => void; onNotion: (query: string) => void }) {
   const t = labels[locale];
+  const [writeDraft, setWriteDraft] = useState<WriteRequest | null>(null);
   const [notion, setNotion] = useState(false);
   const [query, setQuery] = useState("");
   const [calendar, setCalendar] = useState(false);
@@ -37,7 +40,7 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }
     catch { setError(t.error); }
   }
   async function chooseProfile(id: string) {
-    setProfile(id); setTools([]); setTool(""); setReview(null); setValues({}); setError("");
+    setWriteDraft(null); setProfile(id); setTools([]); setTool(""); setReview(null); setValues({}); setError("");
     if (!id) return;
     setBusy(true);
     try { setTools(await invoke<Tool[]>("mcp_tools", { id })); }
@@ -94,6 +97,10 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }
       {tools.length > 0 && <label>{t.tool}<select value={tool} onChange={(e) => { setTool(e.target.value); setValues({}); setJson("{}"); setReview(null); }}>
         <option value="">—</option>{tools.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
       </select></label>}
+      {profiles.find((p) => p.id === profile)?.writeTools?.map((name) => <button key={name}
+        onClick={() => setWriteDraft(emptyWrite(profile, name === "create_event" ? "create_event" : "create_task"))}>{locale === "ru" ? "Создать" : "Create"} · {name}</button>)}
+      {writeDraft && <ConnectedWriteForm key={writeDraft.draft.operation + writeDraft.profileId} locale={locale} initial={writeDraft}
+        destination={profiles.find((p) => p.id === writeDraft.profileId)?.name ?? writeDraft.profileId} />}
       {tool && (simple ? fields.map(([key, field]) => <label key={key}>{key}{schema?.required?.includes(key) ? " *" : ""}
         {field.enum || field.type === "boolean" ? <select value={values[key] ?? ""} onChange={(e) => { setValues({ ...values, [key]: e.target.value }); setReview(null); }}>
           <option value="">—</option>{(field.enum ?? ["true", "false"]).map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
@@ -101,7 +108,7 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }
       </label>) : <label>{t.params}<textarea value={json} onChange={(e) => { setJson(e.target.value); setReview(null); }} /></label>)}
       {review ? <><pre>{JSON.stringify({ tool: review.tool, arguments: review.args }, null, 2)}</pre>
         <button onClick={() => { onRun(review); setReview(null); }}>{t.confirm}</button></>
-        : tool && <button disabled={busy} onClick={() => void submit()}>{allowed ? t.run : t.review}</button>}
+        : tool && !["create_event", "create_page"].includes(tool) && <button disabled={busy} onClick={() => void submit()}>{allowed ? t.run : t.review}</button>}
       {error && <p role="alert">{error}</p>}
       <button onClick={onSettings}>{t.settings}</button>
     </div>

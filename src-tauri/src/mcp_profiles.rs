@@ -128,6 +128,7 @@ pub fn mcp_import(
             env_names,
             enabled: true,
             read_tools: vec![],
+            write_tools: vec![],
         });
     }
     profiles.extend(added.clone());
@@ -162,6 +163,9 @@ pub fn mcp_update(
     if !enabled && p.url.is_some() {
         mcp_http::mcp_cancel_login(id.clone());
         mcp_http::clear_credentials(&id)?;
+    }
+    if !enabled {
+        p.write_tools.clear();
     }
     p.enabled = enabled;
     p.read_tools = if enabled {
@@ -264,6 +268,7 @@ pub fn mcp_add_http(
         env_names: vec![],
         enabled: true,
         read_tools: vec![],
+        write_tools: vec![],
         url: Some(url),
         client_id: client_id.filter(|v| !v.trim().is_empty()),
         allow_loopback,
@@ -309,6 +314,45 @@ fn running() -> &'static Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>
     RUNNING.get_or_init(Default::default)
 }
 
+pub fn current_profile(app: &AppHandle, id: &str) -> Result<ServerProfile, String> {
+    let _guard = FILE_LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+    read(app)?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or("MCP_PROFILE".into())
+}
+#[tauri::command]
+pub async fn mcp_write_permission(
+    app: AppHandle,
+    id: String,
+    tool: String,
+    allowed: bool,
+) -> Result<Vec<ServerProfile>, String> {
+    if !matches!(tool.as_str(), "create_event" | "create_page") {
+        return Err("MCP_DENIED".into());
+    }
+    if allowed {
+        let list = execute_internal(&app, &id, None, false).await?;
+        let specs: Vec<crate::tool_providers::ToolSpec> =
+            serde_json::from_value(list).map_err(|_| "MCP_LIST")?;
+        if !specs.iter().any(|s| s.name == tool) {
+            return Err("MCP_DENIED".into());
+        }
+    }
+    let _guard = FILE_LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+    let mut profiles = read(&app)?;
+    let p = profiles
+        .iter_mut()
+        .find(|p| p.id == id && p.enabled)
+        .ok_or("MCP_DENIED")?;
+    p.write_tools.retain(|t| t != &tool);
+    if allowed {
+        p.write_tools.push(tool);
+    }
+    write(&app, &profiles)?;
+    Ok(profiles)
+}
+
 #[tauri::command]
 pub async fn mcp_prepare_call(
     app: AppHandle,
@@ -316,6 +360,9 @@ pub async fn mcp_prepare_call(
     tool: String,
     args: Value,
 ) -> Result<String, String> {
+    if matches!(tool.as_str(), "create_event" | "create_page") {
+        return Err("MCP_DENIED".into());
+    }
     let list = execute_internal(&app, &id, None, false).await?;
     let tools: Vec<crate::tool_providers::ToolSpec> =
         serde_json::from_value(list).map_err(|_| "MCP_LIST")?;
