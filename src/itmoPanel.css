@@ -7,3 +7,4 @@
 .itmo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .itmo-card { display: grid; gap: 8px; margin-top: 12px; }
 .itmo-card article { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--border, var(--tone-201)); border-radius: 8px; }
+.itmo-panel .tool-result { margin-top: var(--space-3); }

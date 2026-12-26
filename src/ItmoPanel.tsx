@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Locale } from "./i18n";
+import { EmptyState, Row } from "./ui";
+import { Result } from "./tools/Result";
 import "./itmoPanel.css";
 
 type Action = "today" | "tomorrow" | "scores" | "grades";
@@ -104,10 +106,9 @@ export function ItmoPanel({ locale, available }: { locale: Locale; available: bo
       <button disabled={busy} onClick={() => void remove()}>{t.remove}</button>
     </div>}
     {message && <p role="status">{message}</p>}
-    {card && <section className="itmo-card">
-      {!card.items.length ? <p>{t.empty}</p> : card.items.map((item) => <article key={item.id}>
-        <strong>{item.title}</strong><span>{[item.date, item.time, item.group, item.room, item.teacher, item.points].filter(Boolean).join(" · ")}</span>
-      </article>)}
-    </section>}
+    {card && <Result title={t.title} status={card.items.length ? t.ready : t.empty} tone={card.items.length ? "success" : "neutral"}>
+      {!card.items.length ? <EmptyState title={t.empty} /> : card.items.map(item => <Row key={item.id} title={item.title}
+        detail={[item.date, item.time, item.group, item.room, item.teacher, item.points].filter(Boolean).join(" · ")} />)}
+    </Result>}
   </details>;
 }
