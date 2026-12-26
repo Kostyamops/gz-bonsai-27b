@@ -1,3 +1,4 @@
+#[allow(dead_code)]
 #[path = "../src/mcp/providers/mod.rs"]
 mod providers;
 use providers::{notion::NotionBinding, ToolSpec};
