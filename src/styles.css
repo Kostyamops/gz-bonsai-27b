@@ -495,3 +495,18 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .sidebar .chat-history > .history-tools { flex: none; overflow: visible; }
 .sidebar .chat-history > .history-list { flex: 1; overflow-y: auto; overflow-x: hidden; }
 .history-tools .ui-input { width: 100%; }
+
+.chat-view .composer-wrap { width: min(100%, 808px); align-self: center; padding: var(--space-2) var(--space-4) var(--space-5); background: var(--canvas); }
+.chat-view .composer { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); padding: var(--space-3); min-height: 0; border: 1px solid var(--control-border); border-radius: var(--radius-dialog); background: var(--raised); box-shadow: none; }
+.chat-view .composer .composer-input { min-height: 24px; max-height: 200px; width: 100%; padding: 0; border: 0; resize: none; overflow-y: auto; background: transparent; color: var(--text); font-size: var(--font-body); line-height: var(--line-body); }
+.chat-view .composer .composer-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-view .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.chat-view .composer .ui-button { width: 40px; height: 40px; min-height: 40px; border-radius: var(--radius-control); }
+.chat-view .composer .ui-button--primary { margin-left: auto; background: var(--action); color: var(--on-action); }
+.composer-attachment-menu { display: grid; gap: var(--space-1); }
+.composer-attachment-menu .ui-button { justify-content: flex-start; }
+.ui-popover .tool-launcher-panel { position: static; width: min(340px, calc(100vw - 48px)); max-height: 55vh; padding: 0; border: 0; box-shadow: none; }
+.pending-attachments { flex-wrap: wrap; overflow-wrap: anywhere; }
+.chat-view .composer .ui-button--ghost { color: var(--text); background: transparent; border: 0; }
+.chat-view .composer .ui-button[aria-pressed="true"] { color: var(--text); background: var(--selected); }
+.chat-view .composer .composer-send { margin-left: auto; }

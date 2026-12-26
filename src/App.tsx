@@ -33,6 +33,8 @@ import { ShellNavigation } from "./layout/ShellNavigation";
 import { ModelPicker } from "./chat/ModelPicker";
 import { ChatHeader } from "./chat/ChatHeader";
 import { ChatEmpty, type EmptyChatState } from "./chat/ChatEmpty";
+import { Composer } from "./chat/Composer";
+import { ComposerAttachments } from "./chat/ComposerAttachments";
 import { applyTheme, readTheme } from "./theme";
 import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
 import { SettingsPage as SettingsScreen } from "./settings/SettingsPage";
@@ -1578,16 +1580,18 @@ export default function App() {
               {clarification.decision.candidates?.map((provider) => <button key={provider} onClick={() => dispatchProvider(provider, clarification.prompt, clarification.decision)}>{provider}</button>)}
               <button onClick={() => setClarification(null)}>{t("cancel")}</button>
             </div>}
-            <div className="composer">
-              <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || Boolean(activeRequest)} rows={2} />
-              <div className="composer-actions">
+            <Composer value={draft} onChange={(value) => { setDraft(value); setPromptBudget(null); }}
+              onSend={() => sendMessage()} disabled={!historyLoaded || Boolean(activeRequest)} placeholder={t("placeholder")}
+              actions={<>
+                <ComposerAttachments locale={locale} filesDisabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)}
+                  docsDisabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12}
+                  onFiles={() => void chooseAttachments()} onDocs={() => void chooseRagDocuments()} />
                 {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onNotion={(query) => void runNotion(query)} onItmo={(action) => void runItmo(action)} onSettings={() => setView("integrations")} />}
-                <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
-                <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>
-                <button className={`tool-button search-toggle ${webSearchEnabled ? "active" : ""}`} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} aria-pressed={webSearchEnabled} aria-label={t("webSearch")} title={t("webSearch")}><GlobeIcon /></button>
-                {activeRequest && !searching && !ragBusy ? <button className="send-button stop-answer" onClick={() => void stopGeneration()} aria-label={t("stopAnswer")} title={t("stopAnswer")}><StopIcon /></button> : <button className="send-button" onClick={() => void sendMessage()} disabled={!historyLoaded || (!draft.trim() && !pendingAttachments.length) || (status.phase !== "ready" && (!isTauri || localRoute(draft).route === "chat")) || Boolean(activeRequest) || searching || ragBusy} aria-label={t("send")} title={t("send")}><SendIcon /></button>}
-              </div>
-            </div>
+                <IconButton icon="globe" label={t("webSearch")} pressed={webSearchEnabled} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} />
+                {activeRequest && !searching && !ragBusy ? <IconButton className="composer-send" variant="danger" icon="stop" label={t("stopAnswer")} onClick={() => void stopGeneration()} /> :
+                  <IconButton className="composer-send" variant="primary" icon="send" label={t("send")} onClick={() => void sendMessage()}
+                    disabled={!historyLoaded || (!draft.trim() && !pendingAttachments.length) || (status.phase !== "ready" && (!isTauri || localRoute(draft).route === "chat")) || Boolean(activeRequest) || searching || ragBusy} />}
+              </>} />
             {ragBusy && ragBusyChatId === activeChatId && <div className="rag-disclosure" role="status">{t("ragIndexing")}</div>}
             {webSearchEnabled && <div className="search-disclosure" role="status">{searching ? t("searchingWeb").replace("{provider}", searchProviderName) : t("webSearchDisclosure").replace("{provider}", searchProviderName)}</div>}
           </div>
