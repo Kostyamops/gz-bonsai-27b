@@ -1,3 +1,4 @@
+import { Button, Section, Row, Notice } from "./ui";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -72,11 +73,11 @@ export function ExternalProfilesPanel({ locale, profiles, disabled, selectedPath
     finally { setBusy(false); }
   }
   return <section className="external-profiles">
-    <div className="section-heading"><div><h2>{t("externalTitle")}</h2><p>{t("externalHint")}</p></div></div>
+    <Section title={t("externalTitle")} description={t("externalHint")}>
     <div className="external-actions">
-      <button className="quiet" disabled={disabled || busy} onClick={() => void inspect()}>{t("externalCheckDefault")}</button>
-      <button className="quiet" disabled={disabled || busy} onClick={() => void choose()}>{t("externalChoose")}</button>
-      <button className="quiet" disabled={disabled || busy} onClick={() => void chooseEngine()}>{t("externalChooseEngine")}</button>
+      <Button disabled={disabled || busy} onClick={() => void inspect()}>{t("externalCheckDefault")}</Button>
+      <Button disabled={disabled || busy} onClick={() => void choose()}>{t("externalChoose")}</Button>
+      <Button disabled={disabled || busy} onClick={() => void chooseEngine()}>{t("externalChooseEngine")}</Button>
     </div>
     {preview && <div className="external-preview">
       <strong>{t("externalReview")}</strong>
@@ -86,20 +87,24 @@ export function ExternalProfilesPanel({ locale, profiles, disabled, selectedPath
         <dt>{t("projector")}</dt><dd>{preview.projectorPath ?? t("textOnly")}</dd>
       </dl>
       <div className="external-actions">
-        <button className="primary" disabled={disabled || busy} onClick={() => void save()}>{t("externalConfirm")}</button>
-        <button className="quiet" disabled={busy} onClick={() => setPreview(null)}>{t("cancel")}</button>
+        <Button variant="primary" disabled={disabled || busy} onClick={() => void save()}>{t("externalConfirm")}</Button>
+        <Button disabled={busy} onClick={() => setPreview(null)}>{t("cancel")}</Button>
       </div>
     </div>}
     {profiles.map((profile) => <div className="external-preview" key={profile.id}>
-      <strong>Bonsai 2 4B · PQ2_0</strong><p className="external-path">{profile.root}</p>
+      <Row title="Bonsai 2 4B · PQ2_0" detail={<span className="external-path">{profile.root || t("notSelected")}</span>} />
+      <dl><dt>{t("runtime")}</dt><dd>{profile.runtimePath || t("notSelected")}</dd>
+        <dt>{t("model")}</dt><dd>{profile.modelPath || t("notSelected")}</dd>
+        <dt>{t("projector")}</dt><dd>{profile.projectorPath || t("textOnly")}</dd></dl>
       <div className="external-actions">
-        <button className="quiet" disabled={disabled || busy || selectedPath === profile.modelPath} onClick={() => onSelect(profile)}>{selectedPath === profile.modelPath ? t("selected") : t("useModel")}</button>
-        <button className="quiet" disabled={disabled || busy} onClick={() => void verify(profile)}>{t("externalVerify")}</button>
-        <button className="quiet" disabled={disabled || busy} onClick={() => void chooseEngine(profile)}>{t("externalChooseEngine")}</button>
-        <button className="quiet danger" disabled={disabled || busy} onClick={() => void remove(profile)}>{t("externalForget")}</button>
+        <Button disabled={disabled || busy || selectedPath === profile.modelPath} onClick={() => onSelect(profile)}>{selectedPath === profile.modelPath ? t("selected") : t("useModel")}</Button>
+        <Button disabled={disabled || busy} onClick={() => void verify(profile)}>{t("externalVerify")}</Button>
+        <Button disabled={disabled || busy} onClick={() => void chooseEngine(profile)}>{t("externalChooseEngine")}</Button>
+        <Button variant="danger" disabled={disabled || busy} onClick={() => void remove(profile)}>{t("externalForget")}</Button>
       </div>
     </div>)}
-    {message && <p role="status">{message}</p>}
-    {error && <p role="alert">{error}</p>}
+    {message && <Notice tone="neutral">{message}</Notice>}
+    {error && <Notice tone="error">{error}</Notice>}
+  </Section>
   </section>;
 }

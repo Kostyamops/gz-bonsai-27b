@@ -221,10 +221,7 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .model-status { max-width: 900px; }
 .file-field { margin-bottom: 15px; }
 .file-field > label, .field-row label { display: block; margin: 0 0 7px; color: var(--tone-151); font-size: 11px; font-weight: 650; }
-.file-field > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-width: 0; border: 1px solid var(--tone-36); border-radius: 9px; padding: 11px 12px; background: var(--tone-152); color: var(--tone-153); text-align: left; }
-.file-field button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.file-field button .placeholder { color: var(--tone-154); }
-.file-field button strong { flex: none; color: var(--tone-155); font-size: 10px; }
+
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field-row select, .field-row input { width: 100%; border: 1px solid var(--tone-36); border-radius: 9px; padding: 10px 11px; background: var(--tone-152); color: var(--tone-156); font-size: 11px; }
 .compatibility-note { display: grid; gap: 4px; margin-top: 16px; padding: 12px; border-radius: 9px; background: var(--tone-157); color: var(--tone-158); font-size: 10px; line-height: 1.45; }
@@ -523,3 +520,13 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .catalog-meta { color: var(--secondary); font-size: var(--font-caption); }
 .model-row-actions { justify-content: flex-end; margin-top: var(--space-2); }
 .model-row-progress { display: grid; gap: var(--space-1); margin-top: var(--space-2); color: var(--secondary); font-size: var(--font-caption); }
+
+.file-field > .ui-button { width: 100%; justify-content: flex-start; }
+.file-field > .ui-button > .ui-button__content { width: 100%; min-width: 0; justify-content: space-between; }
+.file-field .ui-button__content > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.external-profiles > .ui-section { margin-block: var(--space-4); }
+.external-preview { border-color: var(--line); }
+.external-path, .external-preview dd { overflow-wrap: anywhere; }
+.external-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.file-field-path { display: block; overflow-wrap: anywhere; color: var(--secondary); margin-top: var(--space-1); }

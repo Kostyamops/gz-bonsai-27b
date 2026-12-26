@@ -27,7 +27,7 @@ import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
-import { Button, IconButton, ConfirmDialog, EmptyState, TextField } from "./ui";
+import { Button, IconButton, ConfirmDialog, EmptyState, TextField, Section } from "./ui";
 import { ChatHistoryRow, historyDay } from "./sidebar/ChatHistoryRow";
 import { ModelRow } from "./models/ModelRow";
 import { ShellNavigation } from "./layout/ShellNavigation";
@@ -1649,7 +1649,7 @@ export default function App() {
             {installError && <p className="status-detail" role="alert">{installError}</p>}
           </section>
           <ExternalProfilesPanel locale={locale} profiles={externalProfiles} disabled={modelActionsLocked} selectedPath={modelPath} onProfiles={updateExternalProfiles} onSelect={selectExternalProfile} onRemove={removeExternalProfile} onVerify={verifyExternalProfile} />
-          <details className="manual-setup"><summary>{t("advancedSetup")}</summary><section className="settings-form"><FileField label={t("runtime")} value={runtimePath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("runtime")} /><FileField label={t("model")} value={modelPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("model")} /><FileField label={t("projector")} value={projectorPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("projector")} /><div className="field-row"><label>{t("port")}<input type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(Number(event.target.value))} disabled={modelActionsLocked} /></label></div><div className="compatibility-note"><strong>{t("compatibleNote")}</strong><span>{t("manualNote")}</span></div></section></details>
+          <details className="manual-setup"><summary>{t("advancedSetup")}</summary><Section title={t("advancedSetup")}><div className="settings-form"><FileField label={t("runtime")} value={runtimePath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("runtime")} /><FileField label={t("model")} value={modelPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("model")} /><FileField label={t("projector")} value={projectorPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("projector")} /><div className="field-row"><label>{t("port")}<TextField type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(Number(event.target.value))} disabled={modelActionsLocked} /></label></div><div className="compatibility-note"><strong>{t("compatibleNote")}</strong><span>{t("manualNote")}</span></div></div></Section></details>
           {status.detail && <p className="status-detail model-status">{runtimeDetail(status.detail)}</p>}{(status.phase === "ready" || status.phase === "stopping") && <div className="form-actions model-start"><button className="primary stop" onClick={stopServer} disabled={status.phase === "stopping"}>{t("stop")}</button></div>}
         </div>}
         {view === "diagnostics" && <div className="content-page narrow">
@@ -1689,7 +1689,7 @@ function ConfirmationDialog({ title, description, locale, busy, onClose, onConfi
 }
 
 function FileField({ label, value, empty, choose, onChoose, disabled }: { label: string; value: string; empty: string; choose: string; onChoose: () => void; disabled?: boolean }) {
-  return <div className="file-field"><label>{label}</label><button onClick={onChoose} disabled={disabled}><span className={value ? "" : "placeholder"}>{value ? fileName(value) : empty}</span><strong>{choose}</strong></button></div>;
+  return <div className="file-field"><label>{label}</label><Button onClick={onChoose} disabled={disabled} title={value || empty} aria-label={`${label}: ${choose}`}><span className={value ? "" : "placeholder"}>{value ? fileName(value) : empty}</span><strong>{choose}</strong></Button>{value && <code className="file-field-path">{value}</code>}</div>;
 }
 
 function GeneratingIndicator({ label }: { label: string }) {
