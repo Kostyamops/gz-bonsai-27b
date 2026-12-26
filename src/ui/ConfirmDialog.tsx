@@ -9,7 +9,7 @@ export function ConfirmDialog({ title, open, onOpenChange, confirmLabel, cancelL
   busy?: boolean; danger?: boolean; children?: ReactNode;
 }) {
   const submitting = useRef(false);
-  return <Dialog title={title} open={open} onOpenChange={(value) => { if (!busy && !submitting.current) onOpenChange(value); }}>
+  return <Dialog title={title} alert open={open} onOpenChange={(value) => { if (!busy && !submitting.current) onOpenChange(value); }}>
     {children}
     <div className="ui-dialog__actions">
       <Button autoFocus disabled={busy} onClick={() => onOpenChange(false)}>{cancelLabel}</Button>

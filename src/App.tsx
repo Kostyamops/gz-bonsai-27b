@@ -26,6 +26,9 @@ import { cardExcerpt, type ToolCard } from "./toolCards";
 import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
+import { BrandMark } from "./brand/BrandMark";
+import { IconButton, ConfirmDialog, EmptyState } from "./ui";
+import { ShellNavigation } from "./layout/ShellNavigation";
 import { applyTheme, readTheme } from "./theme";
 import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
 import { contextFor, MAX_CONTEXT, readContextPreferences, type ContextPreferences } from "./modelContext";
@@ -1451,7 +1454,7 @@ export default function App() {
   return (
     <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <Sidebar collapsed={sidebarCollapsed}
-        header={<div className="brand"><Logo /><span>{t("appName")}</span><button ref={sidebarHideButton} className="sidebar-toggle" onClick={() => toggleSidebar(true)} aria-label={t("hideSidebar")} title={t("hideSidebar")}><PanelIcon /></button></div>}
+        header={<div className="brand"><BrandMark className="shell-brand-mark" /><span>{t("appName")}</span><IconButton ref={sidebarHideButton} icon="panel" label={t("hideSidebar")} onClick={() => toggleSidebar(true)} /></div>}
         newChat={<NavButton icon="chat" label={t("navChat")} active={false} onClick={() => beginNewChat()} />}
         history={<div className="chat-history">
           <small>{t("recentChats")}</small>
@@ -1484,12 +1487,14 @@ export default function App() {
           </div>
         </div>}
         footer={<>
+          <ShellNavigation current={view} labels={{ chat: t("openChat"), models: t("navModels"), integrations: t("integrations") }}
+            onNavigate={(page) => page === "chat" ? setView("chat") : navigateSettings(page)} />
           <div className={`save-state ${saveState}`} role="status" aria-live="polite">{saveState === "saving" ? t("savingChats") : saveState === "error" ? <><span>{t("saveFailed")}</span><button onClick={() => { setSaveState("saving"); if (historyLoadFailed) void initializeChats(); else void saveQueue.current({ chats, folders, activeChatId }).then(() => setSaveState("saved")).catch(() => setSaveState("error")); }}>{historyLoadFailed ? t("retryLoad") : t("retrySave")}</button></> : t("savedChats")}</div>
           <SettingsMenu theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} />
         </>}
       />
       <section className={`main-pane ${isDraggingFiles ? "drop-active" : ""}`}>
-        {sidebarCollapsed && <div className="collapsed-controls"><button ref={sidebarShowButton} className="sidebar-toggle" onClick={() => toggleSidebar(false)} aria-label={t("showSidebar")} title={t("showSidebar")}><PanelIcon /></button><SettingsMenu compact theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} /></div>}
+        {sidebarCollapsed && <div className="collapsed-controls"><IconButton ref={sidebarShowButton} icon="panel" label={t("showSidebar")} onClick={() => toggleSidebar(false)} /><SettingsMenu compact theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} /></div>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
         {view === "chat" && <div className="chat-view">
           <header className="pane-bar"><details className="model-menu" ref={modelMenu} onToggle={(event) => { if (event.currentTarget.open && isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}><summary className="model-picker"><Logo small /><span><small>{t("localModel")}</small>{status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}</span><ChevronIcon /></summary><div className="model-menu-popover"><strong>{t("installedModels")}</strong>{[...(catalog?.models.filter((model) => model.installed && model.installedPath) ?? []), ...externalProfiles.map(externalChatModel)].map((model: CatalogModel) => <div className="model-menu-item" key={model.id}><button className="model-menu-option" disabled={Boolean(removingModelId || activeDownload || activeRequest) || status.phase === "starting" || status.phase === "stopping"} onClick={() => void selectModelFromChat(model)}><span><b>{model.name}</b><small>{model.baseModelName} · {formatBytes(model.sizeBytes, locale)} · {model.contextSize / 1024}K</small></span><em>{status.phase === "ready" && status.modelName === model.filename ? t("running") : t("start")}</em></button><ModelLineage model={model} locale={locale} showBase={false} /></div>)}{!catalog?.models.some((model) => model.installed && model.installedPath) && !externalProfiles.length && <p>{t("noInstalledModels")}</p>}{status.detail && status.phase === "error" && <p className="model-menu-error">{runtimeDetail(status.detail)}</p>}<div className="model-menu-actions">{status.phase === "ready" && <button onClick={() => { modelMenu.current?.removeAttribute("open"); void stopServer(); }} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}<button onClick={() => { modelMenu.current?.removeAttribute("open"); setView("models"); }}>{t("manageModels")}</button></div></div></details>{chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}<details className="status-menu"><summary className={`status ${status.phase}`}><i /><span>{phaseLabel}</span><ChevronIcon /></summary><div className="status-popover"><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} /><InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} /><InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} /><InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} /><InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} />{status.phase === "ready" && <button className="stop-inline" onClick={stopServer} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}</div></details></header>
@@ -1548,7 +1553,7 @@ export default function App() {
             {webSearchEnabled && <div className="search-disclosure" role="status">{searching ? t("searchingWeb").replace("{provider}", searchProviderName) : t("webSearchDisclosure").replace("{provider}", searchProviderName)}</div>}
           </div>
         </div>}
-        {view === "integrations" && <Integrations locale={locale} available={isTauri} />}
+        {view === "integrations" && (isTauri ? <Integrations locale={locale} available /> : <div className="content-page"><EmptyState title={t("integrations")} description={t("integrationsDesktopOnly")} /></div>)}
         {view === "models" && <div className="content-page">
           <header className="page-heading"><div><h1>{t("modelsTitle")}</h1></div><div className={`status ${status.phase}`}><i /><span>{phaseLabel}</span></div></header>
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
@@ -1609,13 +1614,10 @@ export default function App() {
 }
 
 function ConfirmationDialog({ title, description, locale, busy, onClose, onConfirm }: { title: string; description: string; locale: Locale; busy: boolean; onClose: () => void; onConfirm: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog className="model-removal-dialog" ref={dialog} role="alertdialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-description" onCancel={onClose}>
-    <h2 id="confirmation-title">{title}</h2>
-    <p id="confirmation-description">{description}</p>
-    <div><button className="quiet" autoFocus onClick={onClose}>{translate(locale, "cancel")}</button><button className="quiet danger" disabled={busy} onClick={onConfirm}>{translate(locale, "remove")}</button></div>
-  </dialog>;
+  return <ConfirmDialog title={title} open onOpenChange={(open) => { if (!open) onClose(); }}
+    cancelLabel={translate(locale, "cancel")} confirmLabel={translate(locale, "remove")} danger busy={busy} onConfirm={onConfirm}>
+    <p>{description}</p>
+  </ConfirmDialog>;
 }
 
 function FileField({ label, value, empty, choose, onChoose, disabled }: { label: string; value: string; empty: string; choose: string; onChoose: () => void; disabled?: boolean }) {
@@ -1629,7 +1631,6 @@ function GeneratingIndicator({ label }: { label: string }) {
 function Logo({ small = false }: { small?: boolean }) { return <img className={`logo ${small ? "small" : ""}`} src={appIcon} alt="" aria-hidden="true" />; }
 function SendIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m0 0L6 9m4-4 4 4" /></svg>; }
 function StopIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5" /></svg>; }
-function PanelIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="2" /><path d="M7.5 3v14" /></svg>; }
 function PlusIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>; }
 function GlobeIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="M4 10h12M10 4c2 2 2 10 0 12M10 4c-2 2-2 10 0 12" /></svg>; }
 function FileIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h5l3 3v11H6zM11 3v4h4" /></svg>; }

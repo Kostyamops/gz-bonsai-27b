@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { useLayer } from "./overlay";
 import "./Popover.css";
 
-export function Dialog({ title, open, onOpenChange, children }: {
-  title: ReactNode; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
+export function Dialog({ title, open, onOpenChange, children, alert = false }: {
+  title: ReactNode; alert?: boolean; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const previous = useRef<HTMLElement | null>(null);
@@ -15,13 +15,16 @@ export function Dialog({ title, open, onOpenChange, children }: {
     previous.current = document.activeElement as HTMLElement | null;
     dialog.showModal();
     return () => {
-      if (dialog.open) dialog.close();
+      if (dialog.open) {
+        if (typeof dialog.close === "function") dialog.close();
+        else dialog.removeAttribute("open");
+      }
       if (previous.current?.isConnected) previous.current.focus();
     };
   }, [open]);
   useLayer(open, () => onOpenChange(false), (node) => !!ref.current?.contains(node));
   if (!open) return null;
-  return createPortal(<dialog ref={ref} className="ui-dialog" aria-labelledby={id}
+  return createPortal(<dialog ref={ref} className="ui-dialog" role={alert ? "alertdialog" : undefined} aria-labelledby={id}
     onCancel={(event) => { event.preventDefault(); onOpenChange(false); }}
     onClick={(event) => {
       if (event.target !== event.currentTarget) return;

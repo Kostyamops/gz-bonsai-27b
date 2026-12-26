@@ -43,7 +43,7 @@ it("closes nested panels before dialogs and never confirms on Escape", async () 
   const user = userEvent.setup();
   await user.click(screen.getByText("Параметры"));
   await user.keyboard("{Escape}");
-  expect(screen.getByRole("dialog", { name: "Удалить?" })).toBeTruthy();
+  expect(screen.getByRole("alertdialog", { name: "Удалить?" })).toBeTruthy();
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(confirm).not.toHaveBeenCalled();
