@@ -1,3 +1,5 @@
+> **04A реализован в коде.** [Снимки и проверки](results/README.md). Ниже архив исходного плана. Не запускать старые очереди. Для Luna доступны только короткие проверки [A](prompts/A.md), [B](prompts/B.md), [C](prompts/C.md) без Figma.
+
 # Bonsai · 04A · передача трём агентам Luna 6
 
 [Карта зависимостей](map.md) · [Номера GitHub](queue.md) · [A](prompts/A.md) · [B](prompts/B.md) · [C](prompts/C.md)
