@@ -359,3 +359,52 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
   font-size: 0.78rem;
 }
 .prompt-budget[role="alert"] { color: #b65b38; }
+
+/* The history uses the space between the new-chat action and settings. */
+.sidebar .brand { margin-bottom: 16px; }
+.sidebar-new-chat button {
+  justify-content: center;
+  background: rgba(255,255,255,.62);
+  border: 1px solid rgba(52,91,66,.15);
+  font-weight: 650;
+}
+.sidebar .chat-history { display: flex; flex: 1; flex-direction: column; min-height: 0; margin: 20px 0 10px; }
+.sidebar .chat-history > div { flex: 1; align-content: start; max-height: none; overflow-y: auto; }
+.sidebar-footer { position: relative; flex: none; gap: 7px; padding: 10px 0 0; }
+.settings-menu { position: relative; }
+.settings-trigger {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px;
+  background: transparent;
+  color: #35463c;
+  text-align: left;
+  font-size: 13px;
+}
+.settings-trigger:hover, .settings-trigger[aria-expanded="true"] { background: rgba(255,255,255,.65); }
+.settings-trigger svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.settings-popover {
+  position: absolute;
+  z-index: 45;
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: 175px;
+  padding: 6px;
+  border: 1px solid #cbd9ce;
+  border-radius: 12px;
+  background: #f7faf6;
+  box-shadow: 0 8px 26px rgba(30,55,37,.16);
+}
+.settings-popover button { display: block; width: 100%; padding: 8px; border: 0; border-radius: 7px; background: transparent; color: #35463c; text-align: left; font-size: 13px; }
+.settings-popover button:hover, .settings-popover button[aria-checked="true"] { background: #e0eee2; }
+.settings-language { margin-top: 5px; padding-top: 5px; border-top: 1px solid #d5e0d6; }
+.settings-language small { display: block; padding: 4px 8px; color: #59685f; }
+.collapsed-controls { position: absolute; z-index: 40; top: 16px; left: 16px; display: flex; align-items: center; gap: 4px; }
+.collapsed-controls .sidebar-toggle, .settings-menu-compact .settings-trigger { width: 34px; height: 34px; background: #f0f5ef; }
+.settings-menu-compact .settings-trigger { justify-content: center; padding: 5px; }
+.settings-menu-compact .settings-popover { top: calc(100% + 6px); bottom: auto; }
+.sidebar-collapsed .pane-bar { padding-left: 104px; }

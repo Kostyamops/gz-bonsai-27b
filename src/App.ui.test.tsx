@@ -33,7 +33,8 @@ const external = { id: 'external-test', root: '/test/demo', runtimePath: '/test/
 let user: ReturnType<typeof userEvent.setup>;
 function settings() { return JSON.parse(localStorage.getItem(key) ?? '{}'); }
 function card(name: string) { return screen.getAllByText(name).map(x => x.closest('article')).find(Boolean)!; }
-async function openModels() { await user.click(screen.getByRole('button', { name: 'Модели' })); await screen.findByRole('heading', { name: 'Каталог Bonsai' }); }
+async function settingsItem(name: string) { await user.click(screen.getByRole('button', { name: /^(Настройки|Settings)$/ })); await user.click(screen.getByRole('menuitem', { name })); }
+async function openModels() { await settingsItem('Модели'); await screen.findByRole('heading', { name: 'Каталог Bonsai' }); }
 async function ready() { render(<App />); await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('managed_catalog')); await waitFor(() => expect(ipc.save).toHaveBeenCalled()); }
 async function remove(name: string) { await user.click(within(card(name)).getByRole('button', {name:'Удалить'})); await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); }
 async function emit(name: string, payload: unknown) { await act(async () => { ipc.listeners.get(name)?.({payload}); }); }
@@ -236,12 +237,61 @@ describe('rendered model management', () => {
 });
 
 describe('rendered navigation and chat history', () => {
+  it('keeps drafts when switching chats and exposes settings when collapsed', async () => {
+    phase = 'ready';
+    await ready();
+    await user.type(screen.getByRole('textbox'), 'Unsent draft');
+    await user.click(screen.getByRole('button', { name: 'Новый чат' }));
+    await user.type(screen.getByRole('textbox'), 'Second draft');
+    await user.click(screen.getByRole('button', { name: 'Saved chat' }));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'Unsent draft');
+    await user.click(screen.getByRole('button', { name: 'Скрыть боковую панель' }));
+    await user.click(screen.getByRole('button', { name: 'Настройки' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Настройки' }));
+    await user.click(screen.getByRole('button', { name: 'Настройки' }));
+    await user.click(screen.getByRole('menuitem', { name: 'О приложении' }));
+    const author = screen.getByRole('link', { name: 'Разработано Геннадием Захаровым' });
+    expect(author.getAttribute('href')).toBe('https://zakharov.asia/ru/');
+    expect(document.querySelector('.sidebar')?.textContent).not.toContain('Геннадием');
+    await user.click(screen.getByRole('button', { name: 'Показать боковую панель' }));
+    await user.click(screen.getByRole('button', { name: 'Saved chat' }));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', 'Unsent draft');
+  });
+
+  it('renders a hundred chats inside the scrollable history', async () => {
+    ipc.load.mockResolvedValue(Array.from({ length: 100 }, (_, i) => ({
+      id: `chat-${i}`, title: `Chat ${i}`, messages: [], createdAt: i, updatedAt: i, titleSource: 'user',
+    })));
+    await ready();
+    await screen.findByRole('button', { name: 'Chat 99' });
+    expect(document.querySelectorAll('.chat-history-row')).toHaveLength(100);
+    expect(document.querySelector('.sidebar-new-chat')).toBeTruthy();
+    expect(document.querySelector('.sidebar-footer .settings-menu')).toBeTruthy();
+  });
+
+  it('creates a chat for an empty history and keeps streaming through settings', async () => {
+    phase = 'ready';
+    ipc.load.mockResolvedValue([]);
+    streamWait = new Promise(() => {});
+    await ready();
+    await user.type(screen.getByRole('textbox'), 'Question');
+    await user.click(screen.getByRole('button', { name: 'Отправить' }));
+    await waitFor(() => expect(ipc.invoke.mock.calls.some(([cmd]) => cmd === 'stream_chat')).toBe(true));
+    const requestId = ipc.invoke.mock.calls.find(([cmd]) => cmd === 'stream_chat')![1].request.requestId;
+    await settingsItem('Диагностика');
+    await emit('chat-token', { requestId, content: 'Continuing' });
+    await user.click(document.querySelector('.chat-history-row > button')!);
+    await screen.findByText('Continuing');
+    expect(screen.getByRole('button', { name: 'Остановить ответ' })).toBeTruthy();
+  });
   it.each(['null', '[]', '{"locale":"bad","modelPath":123,"port":0}'])('recovers from invalid stored settings: %s', async (value) => {
     localStorage.setItem(key, value); await ready(); expect(document.querySelector('.app-shell')).toBeTruthy(); expect(settings().port).toBe(18081);
   });
   it('keeps working when settings storage rejects writes', async () => {
     vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('Quota exceeded');});
-    await ready(); await user.click(screen.getByRole('button',{name:'Модели'})); expect(screen.getByRole('heading',{name:'Модели на этом Mac'})).toBeTruthy();
+    await ready(); await settingsItem('Модели'); expect(screen.getByRole('heading',{name:'Модели на этом Mac'})).toBeTruthy();
   });
   it('streams, stops and retries an answer while preserving the user message and partial text', async () => {
     phase='ready'; let reject!: (error:Error)=>void; streamWait=new Promise((_resolve,rejectPromise)=>{reject=rejectPromise;}); await ready();
@@ -256,10 +306,10 @@ describe('rendered navigation and chat history', () => {
   });
 
   it('switches RU/EN, hides/restores sidebar and navigates all pages', async () => {
-    await ready(); await user.click(screen.getByRole('button',{name:'EN'})); await user.click(screen.getByRole('button',{name:'Models'})); await screen.findByRole('heading',{name:'Models on this Mac'});
+    await ready(); await user.click(screen.getByRole('button',{name:'Настройки'})); await user.click(screen.getByRole('menuitemradio',{name:'English'})); await settingsItem('Models'); await screen.findByRole('heading',{name:'Models on this Mac'});
     await user.click(screen.getByRole('button',{name:'Hide sidebar'})); expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(true);
-    await user.click(screen.getByRole('button',{name:'Show sidebar'})); await user.click(screen.getByRole('button',{name:'Diagnostics'})); await screen.findByRole('heading',{name:'Diagnostics'});
-    await user.click(screen.getByRole('button',{name:'About'})); expect(document.querySelector('.about-page')).toBeTruthy(); await user.click(screen.getByRole('button',{name:'RU'})); expect(document.documentElement.lang).toBe('ru');
+    await user.click(screen.getByRole('button',{name:'Show sidebar'})); await settingsItem('Diagnostics'); await screen.findByRole('heading',{name:'Diagnostics'});
+    await settingsItem('About'); expect(document.querySelector('.about-page')).toBeTruthy(); await user.click(screen.getByRole('button',{name:'Settings'})); await user.click(screen.getByRole('menuitemradio',{name:'Русский'})); expect(document.documentElement.lang).toBe('ru');
   });
   it('preserves streamed tokens arriving while another chat deletion is being confirmed', async () => {
     phase='ready'; streamWait=new Promise(()=>{});

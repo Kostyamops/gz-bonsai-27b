@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -18,7 +18,10 @@ import { inferSearchFreshness, resolveSearchCountry, searchErrorCode } from "./w
 import { classifyDroppedPaths } from "./fileDrop";
 import { externalChatModel, type ExternalProfile } from "./externalProfiles";
 import { ExternalProfilesPanel } from "./ExternalProfilesPanel";
+import { ItmoPanel } from "./ItmoPanel";
 import { ContextSettings } from "./ContextSettings";
+import { Sidebar } from "./Sidebar";
+import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
 import { contextFor, MAX_CONTEXT, readContextPreferences, type ContextPreferences } from "./modelContext";
 
 type ServerPhase = "stopped" | "starting" | "ready" | "stopping" | "error";
@@ -211,6 +214,7 @@ export default function App() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [draft, setDraft] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
+  const draftsByChat = useRef(new Map<string, { text: string; attachments: Attachment[] }>());
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [ragDocumentsByChat, setRagDocumentsByChat] = useState<Record<string, RagDocument[]>>({});
@@ -244,6 +248,18 @@ export default function App() {
     try { return window.localStorage.getItem("bonsai-local-sidebar-collapsed") === "true"; }
     catch { return false; }
   });
+  const sidebarHideButton = useRef<HTMLButtonElement>(null);
+  const sidebarShowButton = useRef<HTMLButtonElement>(null);
+  const sidebarFocusPending = useRef(false);
+  useLayoutEffect(() => {
+    if (!sidebarFocusPending.current) return;
+    sidebarFocusPending.current = false;
+    (sidebarCollapsed ? sidebarShowButton.current : sidebarHideButton.current)?.focus();
+  }, [sidebarCollapsed]);
+  function toggleSidebar(collapsed: boolean) {
+    sidebarFocusPending.current = true;
+    setSidebarCollapsed(collapsed);
+  }
   const [catalog, setCatalog] = useState<ManagedCatalog | null>(null);
   const [externalProfiles, setExternalProfiles] = useState<ExternalProfile[]>([]);
   const [externalBusy, setExternalBusy] = useState(false);
@@ -866,13 +882,28 @@ export default function App() {
     }
   }
 
+  function selectChat(id: string) {
+    if (id !== latestActiveChatId.current) {
+      if (latestActiveChatId.current) draftsByChat.current.set(latestActiveChatId.current, { text: draft, attachments: pendingAttachments });
+      const savedDraft = draftsByChat.current.get(id);
+      draftsByChat.current.delete(id);
+      setDraft(savedDraft?.text ?? "");
+      setPendingAttachments(savedDraft?.attachments ?? []);
+      setAttachmentError(null);
+      setPromptBudget(null);
+      setActiveChatId(id);
+    }
+    setView("chat");
+  }
+
+  function navigateSettings(page: SettingsPage) {
+    setView(page);
+  }
+
   function beginNewChat() {
     const chat = createChat(t("untitledChat"));
     setChats((current) => [chat, ...current]);
-    setActiveChatId(chat.id);
-    setPendingAttachments([]);
-    setDraft("");
-    setView("chat");
+    selectChat(chat.id);
   }
 
   async function addAttachmentsFromPaths(paths: string[]) {
@@ -1030,6 +1061,7 @@ export default function App() {
 
   function deleteChat(chat: ChatSession) {
     if ((ragBusy && ragBusyChatId === chat.id) || (activeRequest && activeRequestChatId.current === chat.id)) return;
+    draftsByChat.current.delete(chat.id);
     const remaining = latestChats.current.filter((item) => item.id !== chat.id);
     let replacement: ChatSession | undefined;
     if (latestActiveChatId.current === chat.id) {
@@ -1037,8 +1069,10 @@ export default function App() {
         ?? createChat(t("untitledChat"));
       if (!remaining.length) replacement = next;
       setActiveChatId(next.id);
-      setDraft("");
-      setPendingAttachments([]);
+      const nextDraft = draftsByChat.current.get(next.id);
+      draftsByChat.current.delete(next.id);
+      setDraft(nextDraft?.text ?? "");
+      setPendingAttachments(nextDraft?.attachments ?? []);
       setAttachmentError(null);
       setView("chat");
     }
@@ -1180,8 +1214,12 @@ export default function App() {
       assistantMessage,
     ], nextTitle);
     if (!retry) {
-      setDraft("");
-      setPendingAttachments([]);
+      if (latestActiveChatId.current === chatId) {
+        setDraft("");
+        setPendingAttachments([]);
+      } else {
+        draftsByChat.current.delete(chatId);
+      }
     }
     setAttachmentError(null);
     if (!await checkpoint) {
@@ -1239,15 +1277,10 @@ export default function App() {
 
   return (
     <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
-      <aside className="sidebar" aria-hidden={sidebarCollapsed} inert={sidebarCollapsed}>
-        <div className="brand"><Logo /><span>{t("appName")}</span><button className="sidebar-toggle" onClick={() => setSidebarCollapsed(true)} aria-label={t("hideSidebar")} title={t("hideSidebar")}><PanelIcon /></button></div>
-        <nav>
-          <NavButton icon="chat" label={t("navChat")} active={false} onClick={beginNewChat} />
-          <NavButton icon="models" label={t("navModels")} active={view === "models"} onClick={() => setView("models")} />
-          <NavButton icon="debug" label={t("navDiagnostics")} active={view === "diagnostics"} onClick={() => setView("diagnostics")} />
-          <NavButton icon="info" label={t("navAbout")} active={view === "about"} onClick={() => setView("about")} />
-        </nav>
-        <div className="chat-history">
+      <Sidebar collapsed={sidebarCollapsed}
+        header={<div className="brand"><Logo /><span>{t("appName")}</span><button ref={sidebarHideButton} className="sidebar-toggle" onClick={() => toggleSidebar(true)} aria-label={t("hideSidebar")} title={t("hideSidebar")}><PanelIcon /></button></div>}
+        newChat={<NavButton icon="chat" label={t("navChat")} active={false} onClick={beginNewChat} />}
+        history={<div className="chat-history">
           <small>{t("recentChats")}</small>
           <div>{[...chats].sort((a, b) => b.updatedAt - a.updatedAt).map((chat) => editingChatId === chat.id
             ? <form className="chat-title-form" key={chat.id} onSubmit={(event) => { event.preventDefault(); commitChatRename(); }}>
@@ -1269,26 +1302,26 @@ export default function App() {
               <button type="button" aria-label={t("cancel")} onClick={() => { setEditingChatId(null); setEditingChatTitle(""); }}>×</button>
             </form>
             : <div className="chat-history-row" key={chat.id}>
-              <button className={view === "chat" && activeChatId === chat.id ? "active" : ""} title={chat.title} onClick={() => { setActiveChatId(chat.id); setView("chat"); }}>{chat.title}</button>
+              <button className={view === "chat" && activeChatId === chat.id ? "active" : ""} title={chat.title} onClick={() => selectChat(chat.id)}>{chat.title}</button>
               <div className="chat-actions">
                 <button aria-label={`${t("renameChat")}: ${chat.title}`} title={t("renameChat")} onClick={() => startRenamingChat(chat)}>✎</button>
                 <button aria-label={`${t("deleteChat")}: ${chat.title}`} title={t("deleteChat")} onClick={() => setPendingConfirmation({ title: t("confirmDeleteChat"), description: `${t("confirmDeleteChat")} “${chat.title}”?`, onConfirm: () => deleteChat(chat) })} disabled={Boolean((activeRequest && activeRequestChatId.current === chat.id) || (ragBusy && ragBusyChatId === chat.id))}>×</button>
               </div>
             </div>)}</div>
-        </div>
-        <div className="sidebar-footer">
+        </div>}
+        footer={<>
           <div className={`save-state ${saveState}`} role="status" aria-live="polite">{saveState === "saving" ? t("savingChats") : saveState === "error" ? <><span>{t("saveFailed")}</span><button onClick={() => { setSaveState("saving"); if (historyLoadFailed) void initializeChats(); else void saveQueue.current(chats).then(() => setSaveState("saved")).catch(() => setSaveState("error")); }}>{historyLoadFailed ? t("retryLoad") : t("retrySave")}</button></> : t("savedChats")}</div>
-          <div className="locale-switch" aria-label="Language">{(["ru", "en"] as const).map((item) => <button className={locale === item ? "active" : ""} onClick={() => setLocale(item)} key={item}>{item.toUpperCase()}</button>)}</div>
-          <ExternalLink href="https://zakharov.asia/ru/">{t("developedBy")} <ExternalIcon /></ExternalLink>
-        </div>
-      </aside>
+          <SettingsMenu locale={locale} onLocale={setLocale} onNavigate={navigateSettings} />
+        </>}
+      />
       <section className={`main-pane ${isDraggingFiles ? "drop-active" : ""}`}>
-        {sidebarCollapsed && <button className="sidebar-toggle sidebar-toggle-open" onClick={() => setSidebarCollapsed(false)} aria-label={t("showSidebar")} title={t("showSidebar")}><PanelIcon /></button>}
+        {sidebarCollapsed && <div className="collapsed-controls"><button ref={sidebarShowButton} className="sidebar-toggle" onClick={() => toggleSidebar(false)} aria-label={t("showSidebar")} title={t("showSidebar")}><PanelIcon /></button><SettingsMenu compact locale={locale} onLocale={setLocale} onNavigate={navigateSettings} /></div>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
         {view === "chat" && <div className="chat-view">
           <header className="pane-bar"><details className="model-menu" ref={modelMenu} onToggle={(event) => { if (event.currentTarget.open && isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}><summary className="model-picker"><Logo small /><span><small>{t("localModel")}</small>{status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}</span><ChevronIcon /></summary><div className="model-menu-popover"><strong>{t("installedModels")}</strong>{[...(catalog?.models.filter((model) => model.installed && model.installedPath) ?? []), ...externalProfiles.map(externalChatModel)].map((model: CatalogModel) => <div className="model-menu-item" key={model.id}><button className="model-menu-option" disabled={Boolean(removingModelId || activeDownload || activeRequest) || status.phase === "starting" || status.phase === "stopping"} onClick={() => void selectModelFromChat(model)}><span><b>{model.name}</b><small>{model.baseModelName} · {formatBytes(model.sizeBytes, locale)} · {model.contextSize / 1024}K</small></span><em>{status.phase === "ready" && status.modelName === model.filename ? t("running") : t("start")}</em></button><ModelLineage model={model} locale={locale} showBase={false} /></div>)}{!catalog?.models.some((model) => model.installed && model.installedPath) && !externalProfiles.length && <p>{t("noInstalledModels")}</p>}{status.detail && status.phase === "error" && <p className="model-menu-error">{runtimeDetail(status.detail)}</p>}<div className="model-menu-actions">{status.phase === "ready" && <button onClick={() => { modelMenu.current?.removeAttribute("open"); void stopServer(); }} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}<button onClick={() => { modelMenu.current?.removeAttribute("open"); setView("models"); }}>{t("manageModels")}</button></div></div></details>{chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}<details className="status-menu"><summary className={`status ${status.phase}`}><i /><span>{phaseLabel}</span><ChevronIcon /></summary><div className="status-popover"><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} /><InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} /><InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} /><InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} /><InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} />{status.phase === "ready" && <button className="stop-inline" onClick={stopServer} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}</div></details></header>
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
           {modelPath && <details className="chat-context-settings"><summary>{t("context")} · {contextSize} {t("contextTokens")}</summary><ContextSettings key={`${selectedContextKey}-chat-${contextSize}-${automaticContext}`} locale={locale} selected={contextSize} automatic={automaticContext} limit={contextLimit} active={status.phase === "ready" ? status.contextSize : null} disabled={Boolean(activeRequest || ragBusy || externalBusy || activeDownload || removingModelId) || status.phase === "starting" || status.phase === "stopping"} onApply={applyContext} onRestore={status.phase === "error" && lastWorkingContexts.current[selectedContextKey] ? restoreContext : undefined} /></details>}
+          <ItmoPanel locale={locale} available={isTauri} />
           <div className={`conversation ${messages.length === 0 ? "is-empty" : ""}`}>
             {messages.length === 0 ? <div className="welcome"><Logo /><h1>{emptyChatTitle}</h1>{canStart ? <button disabled={!canStart} onClick={() => void startServer()}>{t("start")}</button> : !modelConfigured && <button onClick={() => setView("models")}>{t("openModels")}</button>}</div> : messages.map((message) => {
               const sources = ephemeralSources[message.id] ?? message.sources;
@@ -1373,7 +1406,7 @@ export default function App() {
           <details className="logs"><summary>{t("applicationEvents")}<button onClick={(event) => { event.preventDefault(); setDiagnosticEvents([]); if (isTauri) void invoke("clear_diagnostics"); }}>{t("clear")}</button></summary><pre>{diagnosticEvents.slice(-200).map((event) => `${new Date(event.timestampMs).toLocaleTimeString()} [${event.level}] [${event.layer}] ${event.event}${event.detail ? ` · ${event.detail}` : ""}`).join("\n") || "—"}</pre></details>
           <details className="logs"><summary>{t("logs")}<button onClick={(event) => { event.preventDefault(); setLogs([]); }}>{t("clear")}</button></summary><pre>{logs.join("\n") || "—"}</pre></details>
         </div>}
-        {view === "about" && <div className="content-page narrow about-page"><Logo /><h1>{t("aboutTitle")}</h1><p>{t("aboutText")}</p><div className="about-links"><ExternalLink href="https://zakharov.asia/ru/">{t("website")} <ExternalIcon /></ExternalLink><ExternalLink href="https://github.com/globa-me/gz-bonsai-27b">{t("sourceCode")} <ExternalIcon /></ExternalLink></div><small>{t("developedBy")}</small></div>}
+        {view === "about" && <div className="content-page narrow about-page"><Logo /><h1>{t("aboutTitle")}</h1><p>{t("aboutText")}</p><p><ExternalLink href="https://zakharov.asia/ru/">{t("developedBy")} <ExternalIcon /></ExternalLink></p><div className="about-links"><ExternalLink href="https://github.com/globa-me/gz-bonsai-27b">{t("upstreamSource")} <ExternalIcon /></ExternalLink><ExternalLink href="https://github.com/Kostyamops/gz-bonsai-27b">{t("forkSource")} <ExternalIcon /></ExternalLink></div></div>}
       </section>
       {removalCandidate && <ConfirmationDialog title={`${t("remove")} ${removalCandidate.name}`} description={t("confirmRemoveModel").replace("{model}", removalCandidate.name)} locale={locale} busy={modelActionsLocked} onClose={() => setRemovalCandidate(null)} onConfirm={() => {
         const model = removalCandidate;
