@@ -7,3 +7,8 @@ export { TextArea } from "./TextArea";
 export { Select } from "./Select";
 export { Checkbox, type CheckboxProps } from "./Checkbox";
 export { Switch } from "./Switch";
+export { Popover, type PopoverProps } from "./Popover";
+export { Menu, MenuItem } from "./Menu";
+export { Tooltip } from "./Tooltip";
+export { Dialog } from "./Dialog";
+export { ConfirmDialog } from "./ConfirmDialog";

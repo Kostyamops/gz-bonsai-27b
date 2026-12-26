@@ -1,0 +1,30 @@
+.ui-overlay-anchor { display: inline-flex; min-width: 0; }
+.ui-popover, .ui-menu, .ui-tooltip {
+  position: fixed;
+  z-index: 100;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-menu);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 8px 24px #0002;
+}
+.ui-popover { padding: var(--space-3); }
+.ui-menu { display: grid; min-width: 180px; padding: var(--space-1); }
+.ui-menu-item { justify-content: flex-start; text-align: left; }
+.ui-tooltip { padding: var(--space-1) var(--space-2); font-size: var(--font-caption); pointer-events: none; }
+.ui-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: var(--space-6);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-dialog);
+  background: var(--raised);
+  color: var(--text);
+}
+.ui-dialog::backdrop { background: #0006; }
+.ui-dialog__actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
+:root[data-theme="black"] .ui-popover, :root[data-theme="black"] .ui-menu, :root[data-theme="black"] .ui-tooltip { box-shadow: none; }
