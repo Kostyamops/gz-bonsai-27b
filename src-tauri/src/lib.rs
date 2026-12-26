@@ -1,3 +1,4 @@
+pub mod mcp_client;
 use futures_util::StreamExt;
 mod diagnostics;
 mod external;
