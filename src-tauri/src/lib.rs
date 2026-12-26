@@ -1,5 +1,6 @@
 use futures_util::StreamExt;
 mod diagnostics;
+mod external;
 mod installer;
 mod rag;
 mod search;
@@ -7,11 +8,12 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     io::Write,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
     path::{Path, PathBuf},
     process::{Child as StdChild, Command as StdCommand, Stdio},
+    sync::{Arc, Mutex as StdMutex},
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -82,6 +84,8 @@ struct StartConfig {
     projector_path: Option<String>,
     port: u16,
     context_size: u32,
+    #[serde(default)]
+    external_profile_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -351,14 +355,26 @@ fn emit_status(app: &AppHandle, status: &ServerStatus) {
     let _ = app.emit("server-status", status);
 }
 
-fn pipe_logs<R>(app: AppHandle, reader: R, prefix: &'static str)
-where
+fn pipe_logs<R>(
+    app: AppHandle,
+    reader: R,
+    prefix: &'static str,
+    recent: Option<Arc<StdMutex<VecDeque<String>>>>,
+) where
     R: tokio::io::AsyncRead + Unpin + Send + 'static,
 {
     tauri::async_runtime::spawn(async move {
         let mut lines = BufReader::new(reader).lines();
         while let Ok(Some(line)) = lines.next_line().await {
             let line = diagnostics::redact(&line);
+            if let Some(recent) = &recent {
+                if let Ok(mut lines) = recent.lock() {
+                    if lines.len() == 4 {
+                        lines.pop_front();
+                    }
+                    lines.push_back(line.chars().take(300).collect());
+                }
+            }
             diagnostics::push(
                 &app,
                 "runtime",
@@ -410,6 +426,15 @@ async fn start_server(
     state: State<'_, AppState>,
     config: StartConfig,
 ) -> Result<ServerStatus, String> {
+    if let Some(id) = config.external_profile_id.as_deref() {
+        external::validate_start(
+            &app,
+            id,
+            &config.runtime_path,
+            &config.model_path,
+            config.projector_path.as_deref(),
+        )?;
+    }
     let (runtime, model, projector) = validate_config(&config)?;
     let mut managed = state.server.lock().await;
     if let Some(child) = managed.child.as_mut() {
@@ -499,11 +524,12 @@ async fn start_server(
             return Err("Could not determine llama-server process id".into());
         }
     };
+    let recent_errors = Arc::new(StdMutex::new(VecDeque::new()));
     if let Some(stdout) = child.stdout.take() {
-        pipe_logs(app.clone(), stdout, "server");
+        pipe_logs(app.clone(), stdout, "server", None);
     }
     if let Some(stderr) = child.stderr.take() {
-        pipe_logs(app.clone(), stderr, "server");
+        pipe_logs(app.clone(), stderr, "server", Some(recent_errors.clone()));
     }
     managed.child = Some(child);
     managed.watchdog = watchdog;
@@ -525,7 +551,22 @@ async fn start_server(
                     managed.status = ServerStatus {
                         phase: ServerPhase::Error,
                         port: config.port,
-                        detail: Some(format!("llama-server exited before becoming ready: {exit}")),
+                        detail: Some(format!(
+                            "llama-server exited before becoming ready: {exit}{}",
+                            recent_errors
+                                .lock()
+                                .map(|lines| {
+                                    if lines.is_empty() {
+                                        String::new()
+                                    } else {
+                                        format!(
+                                            " · {}",
+                                            lines.iter().cloned().collect::<Vec<_>>().join(" | ")
+                                        )
+                                    }
+                                })
+                                .unwrap_or_default()
+                        )),
                         model_name: model
                             .file_name()
                             .and_then(|value| value.to_str())
@@ -666,6 +707,55 @@ async fn server_status(state: State<'_, AppState>) -> Result<ServerStatus, Strin
     Ok(managed.status.clone())
 }
 
+#[tauri::command]
+async fn probe_server_reply(state: State<'_, AppState>) -> Result<(), String> {
+    let (port, instance_id) = {
+        let mut managed = state.server.lock().await;
+        if !matches!(managed.status.phase, ServerPhase::Ready)
+            || !managed
+                .child
+                .as_mut()
+                .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+        {
+            return Err("The local model is not ready".into());
+        }
+        (
+            managed.status.port,
+            managed
+                .instance_id
+                .clone()
+                .ok_or("The local model is not ready")?,
+        )
+    };
+    let response = state
+        .client
+        .post(format!("http://{HOST}:{port}/v1/chat/completions"))
+        .timeout(Duration::from_secs(30))
+        .json(&json!({
+            "model": instance_id,
+            "messages": [{"role": "user", "content": "Reply with OK."}],
+            "max_tokens": 16,
+            "temperature": 0,
+            "chat_template_kwargs": {"enable_thinking": false}
+        }))
+        .send()
+        .await
+        .map_err(|error| format!("Test request failed: {error}"))?
+        .error_for_status()
+        .map_err(|error| format!("Test request failed: {error}"))?
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|error| error.to_string())?;
+    if response["choices"][0]["message"]["content"]
+        .as_str()
+        .is_some_and(|text| !text.trim().is_empty())
+    {
+        Ok(())
+    } else {
+        Err("The model returned an empty test reply".into())
+    }
+}
+
 fn parse_sse_line(line: &[u8]) -> Result<Option<SseChunk>, String> {
     let line = std::str::from_utf8(line)
         .map_err(|error| error.to_string())?
@@ -782,7 +872,7 @@ async fn stream_chat(
             .status
             .model_name
             .as_deref()
-            .is_some_and(|name| name.starts_with("Ternary-Bonsai-2-27B-"));
+            .is_some_and(|name| name.starts_with("Ternary-Bonsai-2-"));
         let instance_id = managed
             .instance_id
             .clone()
@@ -977,6 +1067,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(diagnostics::DiagnosticsState::default())
+        .manage(external::ExternalState::default())
         .manage(AppState {
             server: Mutex::new(ManagedServer::default()),
             client: http_client.clone(),
@@ -989,9 +1080,15 @@ pub fn run() {
             start_server,
             stop_server,
             server_status,
+            probe_server_reply,
             stream_chat,
             cancel_chat,
             count_text_tokens,
+            external::inspect_external_folder,
+            external::list_external_profiles,
+            external::save_external_profile,
+            external::remove_external_profile,
+            external::external_engine_version,
             read_attachment,
             search::web_search,
             search::search_provider_status,
@@ -1078,6 +1175,7 @@ mod tests {
             projector_path: None,
             port: 8080,
             context_size: 8192,
+            external_profile_id: None,
         };
         let args = server_args(&config, Path::new("/tmp/model.gguf"), None, "test-instance");
         assert!(args.windows(2).any(|pair| pair == ["--host", "127.0.0.1"]));
@@ -1092,6 +1190,7 @@ mod tests {
             projector_path: Some("/tmp/mmproj.gguf".into()),
             port: 8080,
             context_size: 4096,
+            external_profile_id: None,
         };
         let args = server_args(
             &config,

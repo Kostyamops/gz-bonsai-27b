@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { open } from '@tauri-apps/plugin-dialog';
 
 const ipc = vi.hoisted(() => ({ invoke: vi.fn(), listeners: new Map<string, (event: {payload: unknown}) => void>(), load: vi.fn(), save: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: ipc.invoke }));
@@ -27,6 +28,8 @@ let removal: Promise<void> | null;
 let installWait: Promise<unknown> | null;
 let projectorError: boolean;
 let streamWait: Promise<unknown> | null;
+let probeFails: boolean;
+const external = { id: 'external-test', root: '/test/demo', runtimePath: '/test/demo/bin/mac/llama-server', modelPath: '/test/demo/model.gguf', projectorPath: null, sizeBytes: 123 };
 let user: ReturnType<typeof userEvent.setup>;
 function settings() { return JSON.parse(localStorage.getItem(key) ?? '{}'); }
 function card(name: string) { return screen.getAllByText(name).map(x => x.closest('article')).find(Boolean)!; }
@@ -35,12 +38,17 @@ async function ready() { render(<App />); await waitFor(() => expect(ipc.invoke)
 async function remove(name: string) { await user.click(within(card(name)).getByRole('button', {name:'Удалить'})); await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); }
 async function emit(name: string, payload: unknown) { await act(async () => { ipc.listeners.get(name)?.({payload}); }); }
 beforeEach(() => {
-  vi.clearAllMocks(); ipc.listeners.clear(); localStorage.clear(); models = [model('a', 'Model A'), model('b', 'Model B')]; phase = 'stopped'; removeError = false; removal = null; installWait = null; projectorError=false; streamWait=null; user = userEvent.setup();
+  vi.clearAllMocks(); ipc.listeners.clear(); localStorage.clear(); models = [model('a', 'Model A'), model('b', 'Model B')]; phase = 'stopped'; removeError = false; removal = null; installWait = null; projectorError=false; streamWait=null; probeFails=false; user = userEvent.setup();
   localStorage.setItem(key, JSON.stringify({locale:'ru', runtimePath:'/runtime/llama-server', modelPath:models[0].installedPath, projectorPath:models[0].projectorPath, port:18081}));
   ipc.load.mockResolvedValue([{ id:'chat1', title:'Saved chat', messages:[], createdAt:1, updatedAt:1, titleSource:'user' }]); ipc.save.mockResolvedValue(undefined);
   ipc.invoke.mockImplementation(async (command: string, args?: {request?: {modelId?: string}; config?: {modelPath: string}}) => {
     switch(command) {
       case 'managed_catalog': return { runtimeVersion:'test', runtimeInstalled:true, runtimePath:'/runtime/llama-server', models: structuredClone(models) };
+      case 'list_external_profiles': return [];
+      case 'inspect_external_folder': return external;
+      case 'save_external_profile': return external;
+      case 'external_engine_version': return 'test runtime 12368';
+      case 'probe_server_reply': if (probeFails) throw new Error('Unsupported runtime'); return;
       case 'server_status': return {phase, port:18081};
       case 'system_info': return { appVersion:'0.6.6', architecture:'aarch64', macosVersion:'26.5', chip:'Test Mac', memoryBytes:18*1024**3, freeDiskBytes:100*1024**3 };
       case 'diagnostic_snapshot': return [];
@@ -67,6 +75,52 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('rendered model management', () => {
+  it('reviews a different engine without running it', async () => {
+    await ready(); await openModels();
+    vi.mocked(open).mockResolvedValueOnce('/test/other/llama-server');
+    await user.click(screen.getByRole('button', { name: 'Выбрать другой движок' }));
+    await screen.findByText(external.runtimePath);
+    expect(ipc.invoke).toHaveBeenCalledWith('inspect_external_folder', { folder: null, runtimePath: '/test/other/llama-server' });
+    expect(ipc.invoke.mock.calls.some(([command]) => command === 'external_engine_version' || command === 'start_server')).toBe(false);
+  });
+  it('reviews external paths before saving and verifies only on request', async () => {
+    await ready(); await openModels();
+    await user.click(screen.getByRole('button', { name: 'Проверить Bonsai-demo' }));
+    await screen.findByText(external.runtimePath);
+    expect(ipc.invoke.mock.calls.some(([command]) => command === 'start_server' || command === 'external_engine_version')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Подключить профиль' }));
+    await screen.findByText(/Профиль подключён/);
+    expect(ipc.invoke.mock.calls.some(([command]) => command === 'start_server')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Проверить движок и запрос' }));
+    await screen.findByText(/Проверка завершена/);
+    const calls = ipc.invoke.mock.calls.map(([command]) => command);
+    expect(calls.indexOf('external_engine_version')).toBeLessThan(calls.indexOf('start_server'));
+    expect(calls.indexOf('probe_server_reply')).toBeLessThan(calls.indexOf('stop_server'));
+    await user.click(screen.getByRole('button', { name: 'Убрать профиль' }));
+    await screen.findByText(/Файлы сохранены/);
+    expect(calls).not.toContain('remove_model');
+  });
+  it('cleans up the test server when an external reply fails', async () => {
+    probeFails = true;
+    await ready(); await openModels();
+    await user.click(screen.getByRole('button', { name: 'Проверить Bonsai-demo' }));
+    await user.click(await screen.findByRole('button', { name: 'Подключить профиль' }));
+    await user.click(await screen.findByRole('button', { name: 'Проверить движок и запрос' }));
+    await screen.findByText(/Unsupported runtime/);
+    expect(ipc.invoke.mock.calls.some(([command]) => command === 'stop_server')).toBe(true);
+  });
+  it('starts the saved external profile from the chat selector', async () => {
+    await ready(); await openModels();
+    await user.click(screen.getByRole('button', { name: 'Проверить Bonsai-demo' }));
+    await user.click(await screen.findByRole('button', { name: 'Подключить профиль' }));
+    await user.click(screen.getByRole('button', { name: 'Новый чат' }));
+    await user.click(document.querySelector('.model-picker')!);
+    await user.click(screen.getByRole('button', { name: /Bonsai 2 4B/ }));
+    await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('start_server', {
+      config: expect.objectContaining({ runtimePath: external.runtimePath, modelPath: external.modelPath, projectorPath: null, externalProfileId: external.id, contextSize: 4096 }),
+    }));
+    expect(ipc.invoke.mock.calls.some(([command]) => command === 'install_model')).toBe(false);
+  });
   it('lets the user change a busy port without stopping another process', async () => {
     await ready();
     ipc.invoke.mockImplementationOnce(async () => { throw 'PORT_IN_USE:18081'; });

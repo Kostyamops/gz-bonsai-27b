@@ -16,6 +16,8 @@ import { createSaveQueue } from "./chatPersistence";
 import { resolveRuntimePath } from "./runtimeSelection";
 import { inferSearchFreshness, resolveSearchCountry, searchErrorCode } from "./webSearch";
 import { classifyDroppedPaths } from "./fileDrop";
+import { externalChatModel, type ExternalProfile } from "./externalProfiles";
+import { ExternalProfilesPanel } from "./ExternalProfilesPanel";
 
 type ServerPhase = "stopped" | "starting" | "ready" | "stopping" | "error";
 type View = "chat" | "models" | "diagnostics" | "about";
@@ -62,6 +64,8 @@ interface CatalogModel {
   visionCapable?: boolean;
   projectorInstalled?: boolean;
   projectorPath?: string | null;
+  externalProfileId?: string;
+  runtimePath?: string;
 }
 
 interface ManagedCatalog {
@@ -218,6 +222,9 @@ export default function App() {
     catch { return false; }
   });
   const [catalog, setCatalog] = useState<ManagedCatalog | null>(null);
+  const [externalProfiles, setExternalProfiles] = useState<ExternalProfile[]>([]);
+  const [externalBusy, setExternalBusy] = useState(false);
+  const externalVerifying = useRef(false);
   const [activeDownload, setActiveDownload] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<Record<string, DownloadProgress>>({});
   const [pendingConfirmation, setPendingConfirmation] = useState<{ title: string; description: string; onConfirm: () => void } | null>(null);
@@ -426,6 +433,7 @@ export default function App() {
     invoke<SearchProviderStatus>("search_provider_status").then(setSearchStatus).catch(() => undefined);
     invoke<DiagnosticEvent[]>("diagnostic_snapshot").then(setDiagnosticEvents).catch(() => undefined);
     void refreshCatalog().catch((error) => setInstallError(String(error)));
+    void invoke<ExternalProfile[]>("list_external_profiles").then(setExternalProfiles).catch((error) => setInstallError(String(error)));
     return () => {
       void unlistenLog.then((fn) => fn());
       void unlistenStatus.then((fn) => fn());
@@ -570,12 +578,12 @@ export default function App() {
   }
 
   async function startServer(config = { runtimePath, modelPath, projectorPath, port, contextSize }) {
-    if (removingModel.current || activeDownload) return;
+    if (removingModel.current || activeDownload || externalVerifying.current) return;
     setLogs([]);
     setStatus({ phase: "starting", port: config.port, modelName: fileName(config.modelPath), detail: t("healthWaiting") });
     try {
       const next = await invoke<ServerStatus>("start_server", {
-        config: { ...config, projectorPath: config.projectorPath || null },
+        config: { ...config, projectorPath: config.projectorPath || null, externalProfileId: externalProfiles.find((profile) => profile.modelPath === config.modelPath)?.id ?? null },
       });
       setStatus(next);
       recordDiagnostic("runtime", "info", "server_ready", `port=${next.port}`);
@@ -586,7 +594,7 @@ export default function App() {
   }
 
   async function stopServer() {
-    if (removingModel.current) return;
+    if (removingModel.current || externalVerifying.current) return;
     setStatus({ phase: "stopping", port });
     try {
       setStatus(await invoke<ServerStatus>("stop_server"));
@@ -594,6 +602,66 @@ export default function App() {
     } catch (error) {
       setStatus({ phase: "error", port, detail: String(error) });
       recordDiagnostic("runtime", "error", "server_stop_failed");
+    }
+  }
+
+  function selectExternalProfile(profile: ExternalProfile) {
+    if (modelActionsLocked || externalVerifying.current) return;
+    setRuntimePath(profile.runtimePath);
+    setModelPath(profile.modelPath);
+    setProjectorPath(profile.projectorPath ?? "");
+    setContextSize(4096);
+  }
+
+  function updateExternalProfiles(profiles: ExternalProfile[]) {
+    setExternalProfiles(profiles);
+    const selected = profiles.find((profile) => profile.modelPath === modelPath);
+    if (selected) {
+      setRuntimePath(selected.runtimePath);
+      setProjectorPath(selected.projectorPath ?? "");
+    }
+  }
+
+  async function removeExternalProfile(profile: ExternalProfile) {
+    if (modelActionsLocked || externalVerifying.current) return;
+    await invoke("remove_external_profile", { id: profile.id });
+    setExternalProfiles((current) => current.filter((item) => item.id !== profile.id));
+    if (modelPath === profile.modelPath) {
+      setModelPath("");
+      setProjectorPath("");
+      setRuntimePath(catalog?.runtimePath ?? "");
+    }
+  }
+
+  async function verifyExternalProfile(profile: ExternalProfile, report: (message: string) => void): Promise<string> {
+    if (modelActionsLocked || externalVerifying.current) throw new Error(t("externalStopFirst"));
+    externalVerifying.current = true;
+    setExternalBusy(true);
+    let started = false;
+    try {
+      const version = await invoke<string>("external_engine_version", { id: profile.id });
+      report(`${t("externalVersion")}: ${version} · ${t("externalHealth")}`);
+      setStatus({ phase: "starting", port, detail: t("healthWaiting") });
+      const ready = await invoke<ServerStatus>("start_server", { config: {
+        runtimePath: profile.runtimePath, modelPath: profile.modelPath,
+        projectorPath: profile.projectorPath, externalProfileId: profile.id,
+        port, contextSize: 4096,
+      } });
+      started = true;
+      setStatus(ready);
+      report(`${t("externalVersion")}: ${version} · ${t("externalRequest")}`);
+      await invoke("probe_server_reply");
+      return `${t("externalVerified")} · ${version}`;
+    } catch (error) {
+      if (!started) setStatus({ phase: "error", port, detail: String(error) });
+      throw error;
+    } finally {
+      try {
+        if (started) setStatus(await invoke<ServerStatus>("stop_server"));
+      } finally {
+        externalVerifying.current = false;
+        setExternalBusy(false);
+      }
     }
   }
 
@@ -690,12 +758,13 @@ export default function App() {
   }
 
   async function selectModelFromChat(model: CatalogModel) {
-    if (removingModel.current || activeDownload || !model.installedPath || !catalog?.runtimePath || modelSwitching.current || activeRequest || status.phase === "starting" || status.phase === "stopping") return;
+    const selectedRuntime = model.runtimePath ?? catalog?.runtimePath;
+    if (removingModel.current || activeDownload || externalVerifying.current || !model.installedPath || !selectedRuntime || modelSwitching.current || activeRequest || status.phase === "starting" || status.phase === "stopping") return;
     modelMenu.current?.removeAttribute("open");
-    const alreadyRunning = status.phase === "ready" && status.modelName === model.filename;
+    const alreadyRunning = status.phase === "ready" && status.modelName === model.filename && modelPath === model.installedPath;
     if (alreadyRunning) return;
     modelSwitching.current = true;
-    const nextConfig = { runtimePath: catalog.runtimePath, modelPath: model.installedPath, projectorPath: model.projectorPath ?? "", port, contextSize: model.contextSize };
+    const nextConfig = { runtimePath: selectedRuntime, modelPath: model.installedPath, projectorPath: model.projectorPath ?? "", port, contextSize: model.contextSize };
     try {
       if (status.phase === "ready") {
         setStatus({ phase: "stopping", port, modelName: status.modelName });
@@ -737,6 +806,10 @@ export default function App() {
     for (const path of paths.slice(0, available)) {
       try {
         const payload = await invoke<AttachmentPayload>("read_attachment", { request: { path } });
+        if (payload.kind === "image" && !projectorPath) {
+          importError = t("visionProjectorRequired");
+          continue;
+        }
         attachments.push({ ...payload, id: crypto.randomUUID() });
       } catch (error) {
         importError = String(error);
@@ -756,7 +829,7 @@ export default function App() {
       directory: false,
       title: t("attachFiles"),
       filters: [
-        { name: t("supportedFiles"), extensions: ["png", "jpg", "jpeg", "webp", "txt", "md", "markdown", "csv", "json", "rs", "swift", "js", "jsx", "ts", "tsx", "py", "sh", "toml", "yaml", "yml", "xml", "html", "css"] },
+        { name: projectorPath ? t("supportedFiles") : t("supportedTextFiles"), extensions: [...(projectorPath ? ["png", "jpg", "jpeg", "webp"] : []), "txt", "md", "markdown", "csv", "json", "rs", "swift", "js", "jsx", "ts", "tsx", "py", "sh", "toml", "yaml", "yml", "xml", "html", "css"] },
       ],
     });
     if (!selected) return;
@@ -913,6 +986,7 @@ export default function App() {
   }
 
   async function sendMessage(retry?: { userMessage: ChatMessage; assistantId: string }) {
+    if (externalVerifying.current) return;
     const content = retry?.userMessage.content ?? draft.trim();
     const attachments = retry?.userMessage.attachments ?? pendingAttachments;
     if ((!content && !attachments.length) || activeRequest || ragBusy || status.phase !== "ready" || !activeChat || !historyLoaded) return;
@@ -1047,8 +1121,8 @@ export default function App() {
 
   const phaseLabel = status.phase === "ready" ? t("ready") : status.phase === "starting" ? t("starting") : status.phase === "stopping" ? t("stopping") : status.phase === "error" ? t("error") : t("stopped");
   const modelConfigured = Boolean(runtimePath && modelPath);
-  const modelActionsLocked = Boolean(removingModelId || activeDownload || activeRequest || ragBusy || ["ready", "starting", "stopping"].includes(status.phase));
-  const canStart = !removingModelId && !activeDownload && modelConfigured && status.phase !== "starting" && status.phase !== "stopping" && status.phase !== "ready";
+  const modelActionsLocked = Boolean(externalBusy || removingModelId || activeDownload || activeRequest || ragBusy || ["ready", "starting", "stopping"].includes(status.phase));
+  const canStart = !externalBusy && !removingModelId && !activeDownload && modelConfigured && status.phase !== "starting" && status.phase !== "stopping" && status.phase !== "ready";
   const emptyChatTitle = status.phase === "ready" ? t("chatWelcome")
     : !modelConfigured ? t("chooseModelFirst")
       : status.phase === "starting" ? t("starting")
@@ -1113,7 +1187,7 @@ export default function App() {
         {sidebarCollapsed && <button className="sidebar-toggle sidebar-toggle-open" onClick={() => setSidebarCollapsed(false)} aria-label={t("showSidebar")} title={t("showSidebar")}><PanelIcon /></button>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
         {view === "chat" && <div className="chat-view">
-          <header className="pane-bar"><details className="model-menu" ref={modelMenu} onToggle={(event) => { if (event.currentTarget.open && isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}><summary className="model-picker"><Logo small /><span><small>{t("localModel")}</small>{status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}</span><ChevronIcon /></summary><div className="model-menu-popover"><strong>{t("installedModels")}</strong>{catalog?.models.filter((model) => model.installed && model.installedPath).map((model) => <div className="model-menu-item" key={model.id}><button className="model-menu-option" disabled={Boolean(removingModelId || activeDownload || activeRequest) || status.phase === "starting" || status.phase === "stopping"} onClick={() => void selectModelFromChat(model)}><span><b>{model.name}</b><small>{model.baseModelName} · {formatBytes(model.sizeBytes, locale)} · {model.contextSize / 1024}K</small></span><em>{status.phase === "ready" && status.modelName === model.filename ? t("running") : t("start")}</em></button><ModelLineage model={model} locale={locale} showBase={false} /></div>)}{!catalog?.models.some((model) => model.installed && model.installedPath) && <p>{t("noInstalledModels")}</p>}{status.detail && status.phase === "error" && <p className="model-menu-error">{status.detail.startsWith("PORT_IN_USE:") ? t("portBusy") : status.detail}</p>}<div className="model-menu-actions">{status.phase === "ready" && <button onClick={() => { modelMenu.current?.removeAttribute("open"); void stopServer(); }} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}<button onClick={() => { modelMenu.current?.removeAttribute("open"); setView("models"); }}>{t("manageModels")}</button></div></div></details>{chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}<details className="status-menu"><summary className={`status ${status.phase}`}><i /><span>{phaseLabel}</span><ChevronIcon /></summary><div className="status-popover"><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} /><InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} /><InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} /><InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} /><InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} />{status.phase === "ready" && <button className="stop-inline" onClick={stopServer} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}</div></details></header>
+          <header className="pane-bar"><details className="model-menu" ref={modelMenu} onToggle={(event) => { if (event.currentTarget.open && isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}><summary className="model-picker"><Logo small /><span><small>{t("localModel")}</small>{status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}</span><ChevronIcon /></summary><div className="model-menu-popover"><strong>{t("installedModels")}</strong>{[...(catalog?.models.filter((model) => model.installed && model.installedPath) ?? []), ...externalProfiles.map(externalChatModel)].map((model: CatalogModel) => <div className="model-menu-item" key={model.id}><button className="model-menu-option" disabled={Boolean(removingModelId || activeDownload || activeRequest) || status.phase === "starting" || status.phase === "stopping"} onClick={() => void selectModelFromChat(model)}><span><b>{model.name}</b><small>{model.baseModelName} · {formatBytes(model.sizeBytes, locale)} · {model.contextSize / 1024}K</small></span><em>{status.phase === "ready" && status.modelName === model.filename ? t("running") : t("start")}</em></button><ModelLineage model={model} locale={locale} showBase={false} /></div>)}{!catalog?.models.some((model) => model.installed && model.installedPath) && !externalProfiles.length && <p>{t("noInstalledModels")}</p>}{status.detail && status.phase === "error" && <p className="model-menu-error">{status.detail.startsWith("PORT_IN_USE:") ? t("portBusy") : status.detail}</p>}<div className="model-menu-actions">{status.phase === "ready" && <button onClick={() => { modelMenu.current?.removeAttribute("open"); void stopServer(); }} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}<button onClick={() => { modelMenu.current?.removeAttribute("open"); setView("models"); }}>{t("manageModels")}</button></div></div></details>{chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}<details className="status-menu"><summary className={`status ${status.phase}`}><i /><span>{phaseLabel}</span><ChevronIcon /></summary><div className="status-popover"><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} /><InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} /><InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} /><InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} /><InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} />{status.phase === "ready" && <button className="stop-inline" onClick={stopServer} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}</div></details></header>
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
           <div className={`conversation ${messages.length === 0 ? "is-empty" : ""}`}>
             {messages.length === 0 ? <div className="welcome"><Logo /><h1>{emptyChatTitle}</h1>{canStart ? <button disabled={!canStart} onClick={() => void startServer()}>{t("start")}</button> : !modelConfigured && <button onClick={() => setView("models")}>{t("openModels")}</button>}</div> : messages.map((message) => {
@@ -1175,6 +1249,7 @@ export default function App() {
             })}</div></details>
             {installError && <p className="status-detail" role="alert">{installError}</p>}
           </section>
+          <ExternalProfilesPanel locale={locale} profiles={externalProfiles} disabled={modelActionsLocked} selectedPath={modelPath} onProfiles={updateExternalProfiles} onSelect={selectExternalProfile} onRemove={removeExternalProfile} onVerify={verifyExternalProfile} />
           <details className="manual-setup"><summary>{t("advancedSetup")}</summary><section className="settings-form"><FileField label={t("runtime")} value={runtimePath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("runtime")} /><FileField label={t("model")} value={modelPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("model")} /><FileField label={t("projector")} value={projectorPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("projector")} /><div className="field-row"><label>{t("context")}<select value={contextSize} onChange={(event) => setContextSize(Number(event.target.value))} disabled={modelActionsLocked}><option value={4096}>4K</option><option value={8192}>8K</option><option value={16384}>16K</option><option value={32768}>32K</option></select></label><label>{t("port")}<input type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(Number(event.target.value))} disabled={modelActionsLocked} /></label></div><div className="compatibility-note"><strong>{t("compatibleNote")}</strong><span>{t("manualNote")}</span></div></section></details>
           {status.detail && <p className="status-detail model-status">{status.detail.startsWith("PORT_IN_USE:") ? t("portBusy") : status.detail}</p>}{(status.phase === "ready" || status.phase === "stopping") && <div className="form-actions model-start"><button className="primary stop" onClick={stopServer} disabled={status.phase === "stopping"}>{t("stop")}</button></div>}
         </div>}
