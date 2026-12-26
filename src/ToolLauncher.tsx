@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { IconButton, Popover } from "./ui";
+import { Button, IconButton, Popover, TextField, TextArea, Select } from "./ui";
 import type { Locale } from "./i18n";
 import type { Tool } from "./Integrations";
 import { ConnectedWriteForm, emptyWrite } from "./ConnectedWriteForm";
@@ -90,34 +90,34 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion, 
     <div className="tool-launcher-panel">
       <strong>{t.title}</strong>
       {itmo && <div className="tool-card-actions">{(["today", "tomorrow", "scores", "grades"] as const).map((action, i) =>
-        <button key={action} onClick={() => onItmo(action)}>ITMO · {(locale === "ru" ? ["пары сегодня", "пары завтра", "баллы", "зачётка"] : ["classes today", "classes tomorrow", "points", "grades"])[i]}</button>)}</div>}
+        <Button key={action} onClick={() => onItmo(action)}>ITMO · {(locale === "ru" ? ["пары сегодня", "пары завтра", "баллы", "зачётка"] : ["classes today", "classes tomorrow", "points", "grades"])[i]}</Button>)}</div>}
       {calendar && <div className="tool-card-actions">{(["today", "tomorrow", "week"] as const).map((period, i) =>
-        <button key={period} onClick={() => onCalendar(period)}>Calendar · {(locale === "ru" ? ["сегодня", "завтра", "неделя"] : ["today", "tomorrow", "week"])[i]}</button>)}</div>}
+        <Button key={period} onClick={() => onCalendar(period)}>Calendar · {(locale === "ru" ? ["сегодня", "завтра", "неделя"] : ["today", "tomorrow", "week"])[i]}</Button>)}</div>}
       {notion && <form onSubmit={(e) => { e.preventDefault(); if (query.trim()) onNotion(query.trim().slice(0, 256)); }}>
-        <label>Notion<input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={256} /></label>
-        <button disabled={!query.trim()}>{locale === "ru" ? "Найти" : "Search"}</button>
+        <label>Notion<TextField value={query} onChange={(e) => setQuery(e.target.value)} maxLength={256} /></label>
+        <Button type="submit" disabled={!query.trim()}>{locale === "ru" ? "Найти" : "Search"}</Button>
       </form>}
       {!profiles.length && <p>{t.none}</p>}
-      <label>{t.profile}<select value={profile} disabled={busy} onChange={(e) => void chooseProfile(e.target.value)}>
+      <label>{t.profile}<Select value={profile} disabled={busy} onChange={(e) => void chooseProfile(e.target.value)}>
         <option value="">—</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select></label>
-      {tools.length > 0 && <label>{t.tool}<select value={tool} onChange={(e) => { setTool(e.target.value); setValues({}); setJson("{}"); setReview(null); }}>
+      </Select></label>
+      {tools.length > 0 && <label>{t.tool}<Select value={tool} onChange={(e) => { setTool(e.target.value); setValues({}); setJson("{}"); setReview(null); }}>
         <option value="">—</option>{tools.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-      </select></label>}
-      {profiles.find((p) => p.id === profile)?.writeTools?.map((name) => <button key={name}
-        onClick={() => setWriteDraft(emptyWrite(profile, name === "create_event" ? "create_event" : "create_task"))}>{locale === "ru" ? "Создать" : "Create"} · {name}</button>)}
+      </Select></label>}
+      {profiles.find((p) => p.id === profile)?.writeTools?.map((name) => <Button key={name}
+        onClick={() => setWriteDraft(emptyWrite(profile, name === "create_event" ? "create_event" : "create_task"))}>{locale === "ru" ? "Создать" : "Create"} · {name}</Button>)}
       {writeDraft && <ConnectedWriteForm key={writeDraft.draft.operation + writeDraft.profileId} locale={locale} initial={writeDraft}
         destination={profiles.find((p) => p.id === writeDraft.profileId)?.name ?? writeDraft.profileId} />}
       {tool && (simple ? fields.map(([key, field]) => <label key={key}>{key}{schema?.required?.includes(key) ? " *" : ""}
-        {field.enum || field.type === "boolean" ? <select value={values[key] ?? ""} onChange={(e) => { setValues({ ...values, [key]: e.target.value }); setReview(null); }}>
+        {field.enum || field.type === "boolean" ? <Select value={values[key] ?? ""} onChange={(e) => { setValues({ ...values, [key]: e.target.value }); setReview(null); }}>
           <option value="">—</option>{(field.enum ?? ["true", "false"]).map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
-        </select> : <input type={field.type === "string" ? "text" : "number"} value={values[key] ?? ""} onChange={(e) => { setValues({ ...values, [key]: e.target.value }); setReview(null); }} />}
-      </label>) : <label>{t.params}<textarea value={json} onChange={(e) => { setJson(e.target.value); setReview(null); }} /></label>)}
+        </Select> : <TextField type={field.type === "string" ? "text" : "number"} value={values[key] ?? ""} onChange={(e) => { setValues({ ...values, [key]: e.target.value }); setReview(null); }} />}
+      </label>) : <label>{t.params}<TextArea value={json} onChange={(e) => { setJson(e.target.value); setReview(null); }} /></label>)}
       {review ? <><pre>{JSON.stringify({ tool: review.tool, arguments: review.args }, null, 2)}</pre>
-        <button onClick={() => { onRun(review); setReview(null); }}>{t.confirm}</button></>
-        : tool && !["create_event", "create_page"].includes(tool) && <button disabled={busy} onClick={() => void submit()}>{allowed ? t.run : t.review}</button>}
+        <Button onClick={() => { onRun(review); setReview(null); }}>{t.confirm}</Button></>
+        : tool && !["create_event", "create_page"].includes(tool) && <Button disabled={busy} onClick={() => void submit()}>{allowed ? t.run : t.review}</Button>}
       {error && <p role="alert">{error}</p>}
-      <button onClick={onSettings}>{t.settings}</button>
+      <Button onClick={onSettings}>{t.settings}</Button>
     </div>
   </Popover>;
 }

@@ -5,7 +5,6 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Locale, type TranslationKey, translate } from "./i18n";
-import appIcon from "./assets/app-icon.png";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { createChat, loadChats, normalizeChatTitle, renameChatSession, restoreAutoChatTitle, restoreInterruptedAnswers, saveChats, type Attachment, type ChatFolder, type Workspace, type ChatMessage, type ChatSession, type SearchSource } from "./chatStore";
 import { summarizeMetrics, type MessageMetrics } from "./chatMetrics";
@@ -27,7 +26,7 @@ import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
-import { Button, IconButton, ConfirmDialog, EmptyState, TextField, Section, Notice } from "./ui";
+import { Button, IconButton, Icon, ConfirmDialog, EmptyState, TextField, Section, Notice } from "./ui";
 import { ChatHistoryRow, historyDay } from "./sidebar/ChatHistoryRow";
 import { ModelRow } from "./models/ModelRow";
 import { EndpointSettings } from "./settings/EndpointSettings";
@@ -1512,7 +1511,7 @@ export default function App() {
         footer={<>
           <ShellNavigation current={view} labels={{ chat: t("openChat"), models: t("navModels"), integrations: t("integrations") }}
             onNavigate={(page) => page === "chat" ? setView("chat") : navigateSettings(page)} />
-          <div className={`save-state ${saveState}`} role="status" aria-live="polite">{saveState === "saving" ? t("savingChats") : saveState === "error" ? <><span>{t("saveFailed")}</span><button onClick={() => { setSaveState("saving"); if (historyLoadFailed) void initializeChats(); else void saveQueue.current({ chats, folders, activeChatId }).then(() => setSaveState("saved")).catch(() => setSaveState("error")); }}>{historyLoadFailed ? t("retryLoad") : t("retrySave")}</button></> : t("savedChats")}</div>
+          <div className={`save-state ${saveState}`} role="status" aria-live="polite">{saveState === "saving" ? t("savingChats") : saveState === "error" ? <><span>{t("saveFailed")}</span><Button onClick={() => { setSaveState("saving"); if (historyLoadFailed) void initializeChats(); else void saveQueue.current({ chats, folders, activeChatId }).then(() => setSaveState("saved")).catch(() => setSaveState("error")); }}>{historyLoadFailed ? t("retryLoad") : t("retrySave")}</Button></> : t("savedChats")}</div>
           <SettingsMenu theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} />
         </>}
       />
@@ -1564,7 +1563,7 @@ export default function App() {
                     onRefresh={toolRuns.current.has(message.id) ? () => { const run = toolRuns.current.get(message.id); if (run) void runTool(run); } : undefined}
                     onAsk={() => { setDraft((locale === "ru" ? "Вопрос по данным карточки: " : "Question about these card data: ") + cardExcerpt(message.toolCard!)); }} />}
                   {message.role === "assistant" ? message.content ? <MarkdownMessage locale={locale}>{message.content}</MarkdownMessage> : activeRequest === message.id ? <GeneratingIndicator label={t("generating")} /> : null : <div className="plain-message">{message.content}</div>}
-                  {message.error && <div className="message-error" role="alert"><span>{message.error}</span>{messages.at(-1)?.id === message.id && status.phase === "ready" && <button onClick={() => void retryMessage(message.id)}>{t("retryAnswer")}</button>}</div>}
+                  {message.error && <div className="message-error" role="alert"><span>{message.error}</span>{messages.at(-1)?.id === message.id && status.phase === "ready" && <Button onClick={() => void retryMessage(message.id)}>{t("retryAnswer")}</Button>}</div>}
                   {sources?.length ? <div className="sources"><small>{t("sources")}</small>{sources.map((source, index) => <ExternalLink href={source.url} key={`${message.id}-${index}-${source.url}`}>{index + 1}. {source.title}{source.age ? ` · ${source.age}` : ""}</ExternalLink>)}<em>{t("sourcesSessionOnly")}</em></div> : null}
                   {message.documentSources?.length ? <div className="document-sources"><small>{t("documentSources")}</small>{groupDocumentSources(message.documentSources).map((group) => <details className="document-source" key={group.documentId}><summary>[{group.labels.join(", ")}] {group.documentName} · {group.fullDocument ? t("ragWhole") : t("ragSelected")}</summary><div>{group.sources.map((source) => <p key={source.chunkId}>{!source.fullDocument && `${t("fragment")} ${source.ordinal}: `}{source.excerpt}</p>)}</div></details>)}</div> : null}
                   {message.role === "assistant" && message.metrics && <div className="message-metrics" title={`${t("promptTokens")}: ${formatCount(message.metrics.promptTokens, locale)} · ${t("totalTokens")}: ${formatCount(message.metrics.totalTokens, locale)}`}>{formatCount(message.metrics.completionTokens, locale)} {t("outputTokensUnit")} · {formatSpeed(message.metrics.tokensPerSecond, locale)} {t("tokensPerSecond")} · {formatDuration(message.metrics.elapsedMs, locale)}</div>}
@@ -1573,20 +1572,20 @@ export default function App() {
             })}
           </div>
           <div className="composer-wrap">
-            {ragDocuments.length ? <details className="rag-documents"><summary>{t("ragReady").replace("{count}", String(ragDocuments.length))}</summary><div>{ragDocuments.map((document) => <div className="rag-document-row" key={document.id}><strong>{document.name}</strong><button disabled={Boolean(activeRequest)} onClick={() => detachRagDocument(document.id)} aria-label={`${t("detachRagDocument")}: ${document.name}`}>{t("detachRagDocument")}</button><button className="danger" disabled={Boolean(activeRequest) || ragBusy} onClick={() => setPendingConfirmation({ title: t("deleteLocalDocument"), description: t("confirmDeleteDocument"), onConfirm: () => void deleteRagDocument(document.id) })} aria-label={`${t("deleteLocalDocument")}: ${document.name}`}>{t("deleteLocalDocument")}</button></div>)}</div></details> : null}
-            {pendingFileChoicePaths.length ? <div className="file-choice" role="status"><span>{t("dropScopeQuestion")}</span><button disabled={status.phase !== "ready" || ragBusy} onClick={() => { void addAttachmentsFromPaths(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toMessage")}</button><button disabled={ragBusy} onClick={() => { void importRagDocuments(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toChat")}</button><button onClick={() => setPendingFileChoice(null)}>{t("cancel")}</button></div> : null}
-            {pendingAttachments.length ? <div className="pending-attachments">{pendingAttachments.map((attachment) => <span key={attachment.id}>{attachment.kind === "image" ? <img src={attachment.content} alt="" /> : <FileIcon />}<span>{attachment.name}</span><button onClick={() => setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id))} aria-label={t("removeAttachment")}>×</button></span>)}</div> : null}
+            {ragDocuments.length ? <details className="rag-documents"><summary>{t("ragReady").replace("{count}", String(ragDocuments.length))}</summary><div>{ragDocuments.map((document) => <div className="rag-document-row" key={document.id}><strong>{document.name}</strong><Button disabled={Boolean(activeRequest)} onClick={() => detachRagDocument(document.id)} aria-label={`${t("detachRagDocument")}: ${document.name}`}>{t("detachRagDocument")}</Button><Button className="danger" disabled={Boolean(activeRequest) || ragBusy} onClick={() => setPendingConfirmation({ title: t("deleteLocalDocument"), description: t("confirmDeleteDocument"), onConfirm: () => void deleteRagDocument(document.id) })} aria-label={`${t("deleteLocalDocument")}: ${document.name}`}>{t("deleteLocalDocument")}</Button></div>)}</div></details> : null}
+            {pendingFileChoicePaths.length ? <div className="file-choice" role="status"><span>{t("dropScopeQuestion")}</span><Button disabled={status.phase !== "ready" || ragBusy} onClick={() => { void addAttachmentsFromPaths(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toMessage")}</Button><Button disabled={ragBusy} onClick={() => { void importRagDocuments(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toChat")}</Button><Button onClick={() => setPendingFileChoice(null)}>{t("cancel")}</Button></div> : null}
+            {pendingAttachments.length ? <div className="pending-attachments">{pendingAttachments.map((attachment) => <span key={attachment.id}>{attachment.kind === "image" ? <img src={attachment.content} alt="" /> : <FileIcon />}<span>{attachment.name}</span><Button onClick={() => setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id))} aria-label={t("removeAttachment")}>×</Button></span>)}</div> : null}
             {promptBudget?.chatId === activeChatId && <div className="prompt-budget" role={promptBudget.budget.fits ? "status" : "alert"}>
               <span>{t("budgetUsed")} · {promptBudget.budget.estimated ? "≈ " : ""}{formatCount(promptBudget.budget.used, locale)} / {formatCount(promptBudget.budget.window, locale)} · {t("budgetReserve")}: {formatCount(promptBudget.budget.reserve, locale)}{promptBudget.budget.estimated && ` · ${t("budgetEstimated")}`}</span>
               {!promptBudget.budget.fits && <strong>{t("budgetOverflow")}</strong>}
               {promptBudget.budget.shortened && <span>{t("budgetShortened")}</span>}
               {promptBudget.budget.visionUncertain && <span>{t("budgetVision")}</span>}
             </div>}
-            {(attachmentError || ragError || searchError) && <div className="composer-error" role="alert"><span>{searchError || attachmentError || ragError}</span>{(ragError || searchError) && (draft.trim() || pendingAttachments.length) && status.phase === "ready" && !activeRequest && <button onClick={() => void sendMessage()}>{t("retryRequest")}</button>}</div>}
+            {(attachmentError || ragError || searchError) && <div className="composer-error" role="alert"><span>{searchError || attachmentError || ragError}</span>{(ragError || searchError) && (draft.trim() || pendingAttachments.length) && status.phase === "ready" && !activeRequest && <Button onClick={() => void sendMessage()}>{t("retryRequest")}</Button>}</div>}
             {clarification?.chatId === activeChatId && <div className="tool-card-actions" role="status">
               <span>{locale === "ru" ? "Выберите источник" : "Choose a source"}</span>
-              {clarification.decision.candidates?.map((provider) => <button key={provider} onClick={() => dispatchProvider(provider, clarification.prompt, clarification.decision)}>{provider}</button>)}
-              <button onClick={() => setClarification(null)}>{t("cancel")}</button>
+              {clarification.decision.candidates?.map((provider) => <Button key={provider} onClick={() => dispatchProvider(provider, clarification.prompt, clarification.decision)}>{provider}</Button>)}
+              <Button onClick={() => setClarification(null)}>{t("cancel")}</Button>
             </div>}
             <Composer value={draft} onChange={(value) => { setDraft(value); setPromptBudget(null); }}
               onSend={() => sendMessage()} disabled={!historyLoaded || Boolean(activeRequest)} placeholder={t("placeholder")}
@@ -1657,7 +1656,7 @@ export default function App() {
           </section>
           <ExternalProfilesPanel locale={locale} profiles={externalProfiles} disabled={modelActionsLocked} selectedPath={modelPath} onProfiles={updateExternalProfiles} onSelect={selectExternalProfile} onRemove={removeExternalProfile} onVerify={verifyExternalProfile} />
           <details className="manual-setup"><summary>{t("advancedSetup")}</summary><Section title={t("advancedSetup")}><div className="settings-form"><FileField label={t("runtime")} value={runtimePath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("runtime")} /><FileField label={t("model")} value={modelPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("model")} /><FileField label={t("projector")} value={projectorPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("projector")} /><div className="compatibility-note"><strong>{t("compatibleNote")}</strong><span>{t("manualNote")}</span></div></div></Section></details>
-          {status.detail && <p className="status-detail model-status">{runtimeDetail(status.detail)}</p>}{(status.phase === "ready" || status.phase === "stopping") && <div className="form-actions model-start"><button className="primary stop" onClick={stopServer} disabled={status.phase === "stopping"}>{t("stop")}</button></div>}
+          {status.detail && <p className="status-detail model-status">{runtimeDetail(status.detail)}</p>}{(status.phase === "ready" || status.phase === "stopping") && <div className="form-actions model-start"><Button className="primary stop" onClick={stopServer} disabled={status.phase === "stopping"}>{t("stop")}</Button></div>}
         </div>}
         {view === "diagnostics" && <div className="content-page narrow">
           <header className="page-heading"><div><h1>{t("diagnostics")}</h1><p>{t("debugPrivacy")}</p></div><Button variant="primary" onClick={() => void copyDiagnosticReport()}>{reportCopied ? t("reportCopied") : t("copyReport")}</Button></header>
@@ -1708,19 +1707,14 @@ function GeneratingIndicator({ label }: { label: string }) {
   return <div className="generating-indicator" role="status" aria-live="polite"><span>{label}</span><span className="generating-dots" aria-hidden="true"><i /><i /><i /></span></div>;
 }
 
-function Logo({ small = false }: { small?: boolean }) { return <img className={`logo ${small ? "small" : ""}`} src={appIcon} alt="" aria-hidden="true" />; }
-function SendIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m0 0L6 9m4-4 4 4" /></svg>; }
-function StopIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="1.5" /></svg>; }
-function PlusIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>; }
-function GlobeIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="M4 10h12M10 4c2 2 2 10 0 12M10 4c-2 2-2 10 0 12" /></svg>; }
-function FileIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3h5l3 3v11H6zM11 3v4h4" /></svg>; }
-function KnowledgeIcon() { return <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5c2.3-.9 4.3-.5 6 1.1v9c-1.7-1.6-3.7-2-6-1.1zM16 5.5c-2.3-.9-4.3-.5-6 1.1v9c1.7-1.6 3.7-2 6-1.1z" /></svg>; }
-function ChevronIcon() { return <svg className="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6.5 3 3 3-3" /></svg>; }
-function ExternalIcon() { return <svg className="external" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h6v6M12 4 4 12" /></svg>; }
-function NavButton({ icon, label, active, onClick }: { icon: string; label: string; active: boolean; onClick: () => void }) { return <button className={active ? "active" : ""} onClick={onClick}><svg viewBox="0 0 20 20" aria-hidden="true">{icon === "chat" && <path d="M4 4.5h12v8H9l-4 3v-3H4z" />}{icon === "models" && <><path d="M4 5.5h12v9H4z" /><path d="M7 3.5v2m6-2v2M7 9h6m-6 3h4" /></>}{icon === "debug" && <><circle cx="10" cy="10" r="6" /><path d="M10 6.8v3.7m0 2.6v.1" /></>}{icon === "info" && <><circle cx="10" cy="10" r="6" /><path d="M10 9v4m0-6v.1" /></>}</svg><span>{label}</span></button>; }
 function InfoRow({ label, value }: { label: string; value: string }) { return <div><span>{label}</span><strong>{value}</strong></div>; }
 function ExternalLink({ href, children, ariaLabel }: { href: string; children: ReactNode; ariaLabel?: string }) {
   return <a href={href} aria-label={ariaLabel} onClick={(event) => { if (isTauri) { event.preventDefault(); void openUrl(href); } }} target="_blank" rel="noreferrer">{children}</a>;
+}
+function FileIcon() { return <Icon name="file" size={16} />; }
+function ExternalIcon() { return <Icon name="external" size={16} />; }
+function NavButton({ icon, label, active, onClick }: { icon: string; label: string; active: boolean; onClick: () => void }) {
+  return <Button variant="ghost" leadingIcon={icon === "chat" ? "chat" : "models"} aria-current={active ? "page" : undefined} onClick={onClick}>{label}</Button>;
 }
 
 function ModelLineage({ model, locale, showBase = true }: { model: CatalogModel; locale: Locale; showBase?: boolean }) {

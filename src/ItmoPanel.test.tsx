@@ -19,10 +19,10 @@ it("requires consent before saving and reads directly without a model", async ()
   render(<ItmoPanel locale="en" available />);
   await user.click(screen.getByText("ITMO"));
   await screen.findByText("Save profile");
-  expect((screen.getByText("Save profile") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Save profile" }) as HTMLButtonElement).disabled).toBe(true);
   expect(ipc.invoke.mock.calls.some(([name]) => name === "itmo_check" || name === "itmo_read")).toBe(false);
   await user.click(screen.getByLabelText(/Allow this command/));
-  await user.click(screen.getByText("Save profile"));
+  await user.click(screen.getByRole("button", { name: "Save profile" }));
   await screen.findByText("Profile saved.");
   await user.click(screen.getByText("Classes today"));
   await screen.findByText("Test class");

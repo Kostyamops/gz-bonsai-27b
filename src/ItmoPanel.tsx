@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Locale } from "./i18n";
-import { EmptyState, Row } from "./ui";
+import { Button, Checkbox, EmptyState, Row, TextField } from "./ui";
 import { Result } from "./tools/Result";
 import "./itmoPanel.css";
 
@@ -89,21 +89,21 @@ export function ItmoPanel({ locale, available }: { locale: Locale; available: bo
     <summary>{t.title}</summary>
     <p>{t.hint} <a href="https://github.com/alllexey-dev/itmo-mcp#вход-в-итмо" target="_blank" rel="noreferrer">itmo-mcp</a></p>
     {editing && <div className="itmo-config">
-      <label>{t.command}<input value={editing.command} disabled={busy} onChange={(event) => {
+      <label>{t.command}<TextField value={editing.command} disabled={busy} onChange={(event) => {
         setEditing({ ...editing, command: event.target.value }); setConsent(false);
       }} /></label>
-      <label><input type="checkbox" checked={editing.installedCommand} disabled={busy} onChange={(event) => {
+      <label><Checkbox checked={editing.installedCommand} disabled={busy} onChange={(event) => {
         setEditing({ ...editing, installedCommand: event.target.checked }); setConsent(false);
       }} />{t.installed}</label>
       <code>{editing.command}{editing.installedCommand ? "" : " -y itmo-mcp"}</code>
-      <label><input type="checkbox" checked={consent} disabled={busy} onChange={(event) => setConsent(event.target.checked)} />{t.consent}</label>
-      <button disabled={busy || !consent || !editing.command.trim()} onClick={() => void save()}>{t.save}</button>
+      <label><Checkbox checked={consent} disabled={busy} onChange={(event) => setConsent(event.target.checked)} />{t.consent}</label>
+      <Button disabled={busy || !consent || !editing.command.trim()} onClick={() => void save()}>{t.save}</Button>
     </div>}
     {config && <div className="itmo-actions">
-      <button disabled={busy} onClick={() => void check()}>{t.check}</button>
+      <Button disabled={busy} onClick={() => void check()}>{t.check}</Button>
       {(["today", "tomorrow", "scores", "grades"] as const).map((action) =>
-        <button key={action} disabled={busy} onClick={() => void read(action)}>{t[action]}</button>)}
-      <button disabled={busy} onClick={() => void remove()}>{t.remove}</button>
+        <Button key={action} disabled={busy} onClick={() => void read(action)}>{t[action]}</Button>)}
+      <Button disabled={busy} onClick={() => void remove()}>{t.remove}</Button>
     </div>}
     {message && <p role="status">{message}</p>}
     {card && <Result title={t.title} status={card.items.length ? t.ready : t.empty} tone={card.items.length ? "success" : "neutral"}>
