@@ -12,6 +12,7 @@
     "check:design": "node scripts/check-design.mjs && node --test tests/design/check-fixtures.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-dialog": "^2.4.1",
     "@tauri-apps/plugin-opener": "^2.5.5",

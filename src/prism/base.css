@@ -18,13 +18,28 @@
   display: block;
   position: absolute;
   pointer-events: none;
-  right: calc(100% + 10px);
-  width: clamp(20px, calc((100vw - 1100px) / 2), 180px);
-  height: 48px;
-  border-top: 2px solid currentColor;
+  right: calc(100% + 26px);
+  width: clamp(12px, calc((100vw - 1113px) / 2), 240px);
+  height: 74px;
+  transform: translateY(-18px);
+  filter: drop-shadow(0 0 4px currentColor) drop-shadow(0 0 14px currentColor);
+}
+.rhythm-wave::before, .rhythm-wave::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  background: currentColor;
+}
+.rhythm-wave::before {
+  inset: 0;
+  mask: url("./wave.svg") center / 100% 100% no-repeat;
+}
+.rhythm-wave::after {
+  bottom: 15px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  transform: translateY(13px) rotate(10deg);
-  filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 14px currentColor);
+  box-shadow: 0 0 26px 9px currentColor;
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-theme="prism"] [data-receiving="true"] .rhythm-wave {
@@ -44,5 +59,3 @@
 .chat-view .composer-wrap {
   width: min(100%, calc(var(--chat-width) + 2 * var(--space-4)));
 }
-:root[data-theme="black"] .chat-view .message.user .plain-message { background: var(--selected); }
-:root[data-theme="white"] .chat-view .message.user .plain-message { background: var(--hover); }

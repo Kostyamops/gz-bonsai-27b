@@ -41,6 +41,10 @@
   --danger: #FFA8A8;
   --rhythm-light: #91CDFF;
   --prism-preview: #0D0F13;
+  --graphite-preview: #1E1E1E;
+  --paper-preview: #FFFFFF;
+  --panel-edge: var(--line);
+  --panel-highlight: none;
   --chat-width: 815px;
   --panel-radius: 24px;
   --panel-fill: var(--raised);
@@ -95,9 +99,13 @@
 :root { background: var(--canvas); }
 
 :root[data-theme="prism"] {
-  --panel-fill: linear-gradient(165deg, rgba(255,255,255,.105), rgba(255,255,255,.045));
-  --panel-filter: blur(28px);
+  --panel-fill: linear-gradient(180deg, rgba(255,255,255,.085), rgba(255,255,255,.038) 50%, rgba(255,255,255,.06));
+  --panel-edge: rgba(255,255,255,.14);
+  --panel-highlight: inset 0 1px 0 rgba(255,255,255,.14);
+  --overlay-base: rgba(13,15,19,.58);
+  --scrim: rgba(0,0,0,.52);
+  --panel-filter: blur(36px);
 }
-@media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="prism"] { --panel-fill: var(--raised); --panel-filter: none; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-theme="prism"] { --panel-fill: var(--raised); --panel-filter: none; --panel-highlight: none; --panel-edge: var(--line); --overlay-base: var(--raised); }
 }

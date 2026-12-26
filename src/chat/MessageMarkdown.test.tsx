@@ -20,3 +20,14 @@ it("copies code with an accessible action", async () => {
   expect(writeText).toHaveBeenCalledWith("hello()\n");
   expect(screen.getByRole("button", { name: "Code copied" })).toBeTruthy();
 });
+
+it("reports clipboard denial and keeps wide tables in their own scroll region", async () => {
+  const user = userEvent.setup();
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, configurable: true });
+  const row = "| col ".repeat(10) + "|";
+  render(<MarkdownMessage locale="en">{row + "\n" + row.replaceAll("col","---") + "\n" + row + "\n\n- a\n  - b\n\n```ts\ntext"}</MarkdownMessage>);
+  expect(screen.getAllByRole("columnheader")).toHaveLength(10);
+  expect(screen.getAllByRole("list")).toHaveLength(2);
+  await user.click(screen.getByRole("button", {name: "Copy code"}));
+  expect(screen.getByRole("button", {name: "Copy failed"})).toBeTruthy();
+});

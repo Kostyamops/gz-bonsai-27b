@@ -9,8 +9,20 @@ export function Composer({ value, onChange, onSend, disabled, placeholder, actio
   useLayoutEffect(() => {
     const element = input.current;
     if (!element) return;
-    element.style.height = "auto";
-    element.style.height = Math.min(element.scrollHeight, 200) + "px";
+    const resize = () => {
+      element.style.height = "auto";
+      element.style.height = Math.min(element.scrollHeight, 200) + "px";
+    };
+    resize();
+    if (typeof ResizeObserver === "undefined") return;
+    let width = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === element.clientWidth) return;
+      width = element.clientWidth;
+      resize();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [value]);
   async function send() {
     if (submitting.current) return;

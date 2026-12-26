@@ -21,3 +21,10 @@ it("shows progress and no start action while downloading", () => {
   expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50");
   expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
 });
+
+it.each(["loading","install","select","downloading","start","starting","ready","stopping","runtime","unavailable","error"] as const)("preserves the empty %s state", state => {
+  render(<ChatEmpty locale="ru" state={state} model="Example" onPrimary={vi.fn()} onCatalog={vi.fn()} />);
+  expect(screen.getByRole("heading").textContent).toBeTruthy();
+  const actions = ["loading","ready","starting","stopping"].includes(state) ? 0 : state === "install" ? 2 : 1;
+  expect(screen.queryAllByRole("button")).toHaveLength(actions);
+});

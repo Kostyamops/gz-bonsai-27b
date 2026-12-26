@@ -38,7 +38,7 @@ import { ChatHeader } from "./chat/ChatHeader";
 import { ChatEmpty, type EmptyChatState } from "./chat/ChatEmpty";
 import { Composer } from "./chat/Composer";
 import { ComposerAttachments } from "./chat/ComposerAttachments";
-import { applyTheme, readTheme } from "./theme";
+import { applyFont, applyTheme, readFont, readTheme } from "./theme";
 import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
 import { SettingsPage as SettingsScreen } from "./settings/SettingsPage";
 import { contextFor, MAX_CONTEXT, readContextPreferences, type ContextPreferences } from "./modelContext";
@@ -227,6 +227,8 @@ export default function App() {
   const toolRuns = useRef(new Map<string, ToolRun>());
   const [chats, setChats] = useState<ChatSession[]>([]);
   const [folders, setFolders] = useState<ChatFolder[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchTrigger = useRef<HTMLButtonElement>(null);
   const [historySearch, setHistorySearch] = useState("");
   const [folderEditor, setFolderEditor] = useState<{ id?: string; name: string } | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -270,6 +272,8 @@ export default function App() {
   const [copyError, setCopyError] = useState(false);
   const [endpointCopied, setEndpointCopied] = useState(false);
   const [view, setView] = useState<View>("chat");
+  const [font, setFont] = useState(readFont);
+  useEffect(() => { applyFont(font); }, [font]);
   const [theme, setTheme] = useState(readTheme);
   useEffect(() => { applyTheme(theme); }, [theme]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -1473,18 +1477,24 @@ export default function App() {
     <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <Sidebar collapsed={sidebarCollapsed}
         header={<div className="brand"><BrandMark className="shell-brand-mark" /><span>{t("appName")}</span><IconButton ref={sidebarHideButton} icon="panel" label={t("hideSidebar")} onClick={() => toggleSidebar(true)} /></div>}
-        newChat={<NavButton icon="chat" label={t("navChat")} active={false} onClick={() => beginNewChat()} />}
+        newChat={<><NavButton icon="chat" label={t("navChat")} active={false} onClick={() => beginNewChat()} />
+          <IconButton ref={searchTrigger} icon="search" label={t("searchChats")} aria-expanded={searchOpen}
+            onClick={() => { setSearchOpen(!searchOpen); setHistorySearch(""); }} /></>}
         history={<div className="chat-history">
-          <small>{t("recentChats")}</small>
+
           <div className="history-tools">
-            <TextField type="search" aria-label={t("searchChats")} placeholder={t("searchChats")} value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />
-            <Button variant="ghost" onClick={() => setFolderEditor({ name: "" })}>{t("newFolder")}</Button>
+            {searchOpen && <TextField autoFocus type="search" onKeyDown={event => {
+              if (event.key === "Escape") { setSearchOpen(false); setHistorySearch(""); searchTrigger.current?.focus(); }
+            }} aria-label={t("searchChats")} placeholder={t("searchChats")} value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />}
+            <Button variant="ghost" leadingIcon="folder" onClick={() => setFolderEditor({ name: "" })}>{t("newFolder")}</Button>
             {folderEditor && <form onSubmit={(event) => { event.preventDefault(); saveFolder(); }}>
               <TextField autoFocus aria-label={t("folderName")} value={folderEditor.name} maxLength={80} onChange={(event) => setFolderEditor({ ...folderEditor, name: event.target.value })} />
-              <Button disabled={!folderEditor.name.trim()}>{t("save")}</Button><Button type="button" onClick={() => setFolderEditor(null)}>{t("cancel")}</Button>
+              <Button type="submit" disabled={!folderEditor.name.trim()}>{t("save")}</Button><Button type="button" onClick={() => setFolderEditor(null)}>{t("cancel")}</Button>
             </form>}
           </div>
-          <div className="history-list">
+          <ShellNavigation current={view} labels={{ chat: t("openChat"), models: t("navModels"), integrations: t("integrations") }}
+            onNavigate={(page) => page === "chat" ? setView("chat") : navigateSettings(page)} />
+          <div className="history-list" aria-label={t("recentChats")}>
             {folders.map((folder) => {
               const matches = chats.filter((chat) => chat.folderId === folder.id && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase())).sort((a, b) => b.updatedAt - a.updatedAt);
               if (historySearch.trim() && !matches.length) return null;
@@ -1510,8 +1520,6 @@ export default function App() {
           </div>
         </div>}
         footer={<>
-          <ShellNavigation current={view} labels={{ chat: t("openChat"), models: t("navModels"), integrations: t("integrations") }}
-            onNavigate={(page) => page === "chat" ? setView("chat") : navigateSettings(page)} />
           <div className={`save-state ${saveState}`} role="status" aria-live="polite">{saveState === "saving" ? t("savingChats") : saveState === "error" ? <><span>{t("saveFailed")}</span><Button onClick={() => { setSaveState("saving"); if (historyLoadFailed) void initializeChats(); else void saveQueue.current({ chats, folders, activeChatId }).then(() => setSaveState("saved")).catch(() => setSaveState("error")); }}>{historyLoadFailed ? t("retryLoad") : t("retrySave")}</Button></> : t("savedChats")}</div>
           <SettingsMenu theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} />
         </>}
@@ -1519,7 +1527,7 @@ export default function App() {
       <section className={`main-pane ${isDraggingFiles ? "drop-active" : ""}`}>
         {sidebarCollapsed && <div className="collapsed-controls"><IconButton ref={sidebarShowButton} icon="panel" label={t("showSidebar")} onClick={() => toggleSidebar(false)} /><SettingsMenu compact theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} /></div>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
-        {view === "settings" && <SettingsScreen locale={locale} theme={theme} onLocale={setLocale} onTheme={setTheme} navigate={setView} />}
+        {view === "settings" && <SettingsScreen font={font} onFont={setFont} locale={locale} theme={theme} onLocale={setLocale} onTheme={setTheme} navigate={setView} />}
         {view === "chat" && <div className="chat-view">
           <ChatHeader title={activeChat?.title ?? t("untitledChat")}>
             {chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}
@@ -1556,7 +1564,7 @@ export default function App() {
               const sources = ephemeralSources[message.id] ?? message.sources;
               return <article className={`message ${message.role}`} key={message.id}>
                 <div className="message-body">
-                  <div className="message-role">{message.role === "user" ? t("you") : t("assistant")}</div>
+                  <div className="message-role">{message.role === "assistant" && <BrandMark width={24} height={24} />}{message.role === "user" ? t("you") : t("assistant")}</div>
                   {message.attachments?.length ? <div className="message-attachments">{message.attachments.map((attachment) => attachment.kind === "image" ? <img key={attachment.id} src={attachment.content} alt={attachment.name} /> : <span key={attachment.id}>{attachment.name}</span>)}</div> : null}
                   {message.toolCard && <ToolCardView card={message.toolCard} locale={locale}
                     onCancel={() => cancelTool(activeChatId!, message.id)}
@@ -1578,21 +1586,23 @@ export default function App() {
             })}
           </div>
           <div className="composer-wrap">
-            {ragDocuments.length ? <details className="rag-documents"><summary>{t("ragReady").replace("{count}", String(ragDocuments.length))}</summary><div>{ragDocuments.map((document) => <div className="rag-document-row" key={document.id}><strong>{document.name}</strong><Button disabled={Boolean(activeRequest)} onClick={() => detachRagDocument(document.id)} aria-label={`${t("detachRagDocument")}: ${document.name}`}>{t("detachRagDocument")}</Button><Button className="danger" disabled={Boolean(activeRequest) || ragBusy} onClick={() => setPendingConfirmation({ title: t("deleteLocalDocument"), description: t("confirmDeleteDocument"), onConfirm: () => void deleteRagDocument(document.id) })} aria-label={`${t("deleteLocalDocument")}: ${document.name}`}>{t("deleteLocalDocument")}</Button></div>)}</div></details> : null}
-            {pendingFileChoicePaths.length ? <div className="file-choice" role="status"><span>{t("dropScopeQuestion")}</span><Button disabled={status.phase !== "ready" || ragBusy} onClick={() => { void addAttachmentsFromPaths(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toMessage")}</Button><Button disabled={ragBusy} onClick={() => { void importRagDocuments(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toChat")}</Button><Button onClick={() => setPendingFileChoice(null)}>{t("cancel")}</Button></div> : null}
-            {pendingAttachments.length ? <div className="pending-attachments">{pendingAttachments.map((attachment) => <span key={attachment.id}>{attachment.kind === "image" ? <img src={attachment.content} alt="" /> : <FileIcon />}<span>{attachment.name}</span><Button onClick={() => setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id))} aria-label={t("removeAttachment")}>×</Button></span>)}</div> : null}
-            {promptBudget?.chatId === activeChatId && <div className="prompt-budget" role={promptBudget.budget.fits ? "status" : "alert"}>
-              <span>{t("budgetUsed")} · {promptBudget.budget.estimated ? "≈ " : ""}{formatCount(promptBudget.budget.used, locale)} / {formatCount(promptBudget.budget.window, locale)} · {t("budgetReserve")}: {formatCount(promptBudget.budget.reserve, locale)}{promptBudget.budget.estimated && ` · ${t("budgetEstimated")}`}</span>
-              {!promptBudget.budget.fits && <strong>{t("budgetOverflow")}</strong>}
-              {promptBudget.budget.shortened && <span>{t("budgetShortened")}</span>}
-              {promptBudget.budget.visionUncertain && <span>{t("budgetVision")}</span>}
-            </div>}
-            {(attachmentError || ragError || searchError) && <div className="composer-error" role="alert"><span>{searchError || attachmentError || ragError}</span>{(ragError || searchError) && (draft.trim() || pendingAttachments.length) && status.phase === "ready" && !activeRequest && <Button onClick={() => void sendMessage()}>{t("retryRequest")}</Button>}</div>}
-            {clarification?.chatId === activeChatId && <div className="tool-card-actions" role="status">
-              <span>{locale === "ru" ? "Выберите источник" : "Choose a source"}</span>
-              {clarification.decision.candidates?.map((provider) => <Button key={provider} onClick={() => dispatchProvider(provider, clarification.prompt, clarification.decision)}>{provider}</Button>)}
-              <Button onClick={() => setClarification(null)}>{t("cancel")}</Button>
-            </div>}
+            <div className="composer-extras">
+              {ragDocuments.length ? <details className="rag-documents"><summary>{t("ragReady").replace("{count}", String(ragDocuments.length))}</summary><div>{ragDocuments.map((document) => <div className="rag-document-row" key={document.id}><strong>{document.name}</strong><Button disabled={Boolean(activeRequest)} onClick={() => detachRagDocument(document.id)} aria-label={`${t("detachRagDocument")}: ${document.name}`}>{t("detachRagDocument")}</Button><Button className="danger" disabled={Boolean(activeRequest) || ragBusy} onClick={() => setPendingConfirmation({ title: t("deleteLocalDocument"), description: t("confirmDeleteDocument"), onConfirm: () => void deleteRagDocument(document.id) })} aria-label={`${t("deleteLocalDocument")}: ${document.name}`}>{t("deleteLocalDocument")}</Button></div>)}</div></details> : null}
+              {pendingFileChoicePaths.length ? <div className="file-choice" role="status"><span>{t("dropScopeQuestion")}</span><Button disabled={status.phase !== "ready" || ragBusy} onClick={() => { void addAttachmentsFromPaths(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toMessage")}</Button><Button disabled={ragBusy} onClick={() => { void importRagDocuments(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toChat")}</Button><Button onClick={() => setPendingFileChoice(null)}>{t("cancel")}</Button></div> : null}
+              {pendingAttachments.length ? <div className="pending-attachments">{pendingAttachments.map((attachment) => <span key={attachment.id}>{attachment.kind === "image" ? <img src={attachment.content} alt="" /> : <FileIcon />}<span>{attachment.name}</span><Button onClick={() => setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id))} aria-label={t("removeAttachment")}>×</Button></span>)}</div> : null}
+              {promptBudget?.chatId === activeChatId && <div className="prompt-budget" role={promptBudget.budget.fits ? "status" : "alert"}>
+                <span>{t("budgetUsed")} · {promptBudget.budget.estimated ? "≈ " : ""}{formatCount(promptBudget.budget.used, locale)} / {formatCount(promptBudget.budget.window, locale)} · {t("budgetReserve")}: {formatCount(promptBudget.budget.reserve, locale)}{promptBudget.budget.estimated && ` · ${t("budgetEstimated")}`}</span>
+                {!promptBudget.budget.fits && <strong>{t("budgetOverflow")}</strong>}
+                {promptBudget.budget.shortened && <span>{t("budgetShortened")}</span>}
+                {promptBudget.budget.visionUncertain && <span>{t("budgetVision")}</span>}
+              </div>}
+              {(attachmentError || ragError || searchError) && <div className="composer-error" role="alert"><span>{searchError || attachmentError || ragError}</span>{(ragError || searchError) && (draft.trim() || pendingAttachments.length) && status.phase === "ready" && !activeRequest && <Button onClick={() => void sendMessage()}>{t("retryRequest")}</Button>}</div>}
+              {clarification?.chatId === activeChatId && <div className="tool-card-actions" role="status">
+                <span>{locale === "ru" ? "Выберите источник" : "Choose a source"}</span>
+                {clarification.decision.candidates?.map((provider) => <Button key={provider} onClick={() => dispatchProvider(provider, clarification.prompt, clarification.decision)}>{provider}</Button>)}
+                <Button onClick={() => setClarification(null)}>{t("cancel")}</Button>
+              </div>}
+            </div>
             <Composer value={draft} onChange={(value) => { setDraft(value); setPromptBudget(null); }}
               onSend={() => sendMessage()} disabled={!historyLoaded || Boolean(activeRequest)} placeholder={t("placeholder")}
               actions={<>
@@ -1600,7 +1610,8 @@ export default function App() {
                   docsDisabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12}
                   onFiles={() => void chooseAttachments()} onDocs={() => void chooseRagDocuments()} />
                 {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onNotion={(query) => void runNotion(query)} onItmo={(action) => void runItmo(action)} onSettings={() => setView("integrations")} />}
-                <IconButton icon="globe" label={t("webSearch")} pressed={webSearchEnabled} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} />
+                <Button variant="ghost" className="composer-chip" leadingIcon="globe" aria-label={t("webSearch")}
+                  aria-pressed={webSearchEnabled} onClick={toggleWebSearch} disabled={Boolean(activeRequest)}><span>{t("webSearch")}</span></Button>
                 {activeRequest && !searching && !ragBusy ? <IconButton className="composer-send" variant="danger" icon="stop" label={t("stopAnswer")} onClick={() => void stopGeneration()} /> :
                   <IconButton className="composer-send" variant="primary" icon="send" label={t("send")} onClick={() => void sendMessage()}
                     disabled={!historyLoaded || (!draft.trim() && !pendingAttachments.length) || (status.phase !== "ready" && (!isTauri || localRoute(draft).route === "chat")) || Boolean(activeRequest) || searching || ragBusy} />}
@@ -1716,7 +1727,7 @@ function ExternalLink({ href, children, ariaLabel }: { href: string; children: R
 function FileIcon() { return <Icon name="file" size={16} />; }
 function ExternalIcon() { return <Icon name="external" size={16} />; }
 function NavButton({ icon, label, active, onClick }: { icon: string; label: string; active: boolean; onClick: () => void }) {
-  return <Button variant="ghost" leadingIcon={icon === "chat" ? "chat" : "models"} aria-current={active ? "page" : undefined} onClick={onClick}>{label}</Button>;
+  return <Button variant="ghost" leadingIcon={icon === "chat" ? "plus" : "models"} aria-current={active ? "page" : undefined} onClick={onClick}>{label}</Button>;
 }
 
 function ModelLineage({ model, locale, showBase = true }: { model: CatalogModel; locale: Locale; showBase?: boolean }) {

@@ -1,1 +1,54 @@
-/* 04A · thread */
+.chat-view .conversation .message { margin-bottom: 30px; }
+.chat-view .conversation .message:last-child { margin-bottom: 0; }
+.chat-view .message.user .message-body {
+  position: relative;
+  width: fit-content;
+  max-width: min(568px, 94%);
+  margin-left: auto;
+  border-radius: 23px;
+  background: var(--selected);
+  padding: 18px 26px;
+  border: 1px solid var(--panel-edge);
+  box-shadow: var(--panel-highlight);
+}
+.chat-view .message.user .plain-message { padding: 0; max-width: 100%; background: transparent; font-size: 16px; }
+.chat-view .message.user .message-role { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.chat-view .message-attachments { min-width: 0; max-width: 100%; }
+.chat-view .message-attachments span { font-size: var(--font-caption); max-width: 100%; border-radius: 16px; padding: 4px 12px; background: var(--panel-fill); }
+.chat-view .message-attachments img { object-fit: contain; }
+.chat-view .message.assistant {
+  border-radius: 28px;
+  padding: 22px 30px;
+  border: 1px solid var(--panel-edge);
+  background: var(--panel-fill);
+  box-shadow: var(--panel-highlight);
+  -webkit-backdrop-filter: var(--panel-filter);
+  backdrop-filter: var(--panel-filter);
+}
+:root[data-theme="white"] .message.user .message-body { background: var(--hover); }
+:root[data-theme="prism"] .message.user .message-body { background: var(--panel-fill); background-color: color-mix(in srgb, var(--text) 4%, transparent); }
+:root[data-theme="prism"] .assistant .message-role svg { color: var(--rhythm-light); }
+.message.assistant .message-role { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; font-size: 17px; font-weight: 600; color: var(--text); }
+.message .markdown { font-size: 16px; line-height: 24px; }
+.message .markdown :is(h1,h2,h3,h4) { font-size: 18px; line-height: 25px; margin-block: 20px 10px; }
+.message .markdown :is(h1,h2) { font-size: 22px; line-height: 28px; }
+.message .markdown > :first-child { margin-top: 0; }
+.message .markdown > :last-child { margin-bottom: 0; }
+.message .markdown li + li { margin-top: 6px; }
+.message .markdown li > :is(ul,ol) { margin-block: 6px; }
+.message .markdown blockquote { margin-block: 16px; padding-left: 16px; }
+.message .markdown :is(pre, .markdown-table-scroll) { overscroll-behavior-inline: contain; overflow-wrap: normal; }
+.message .markdown :is(th,td) { min-width: 90px; }
+.message .markdown th { background: var(--field); }
+.message :is(.sources,.document-sources,.message-metrics) { padding-top: 12px; margin-top: 16px; border-top: 1px solid var(--line); line-height: 18px; }
+.message :is(.sources,.document-sources) { grid-template-columns: minmax(0,1fr); gap: 8px; }
+.message :is(.sources,.document-sources) :is(small,em) { font-size: var(--font-caption); color: var(--muted); }
+.message .document-source { background: transparent; border-radius: 14px; }
+.message .message-error { font-size: var(--font-control); color: var(--danger); }
+.chat-view .chat-empty { min-width: 0; max-width: min(100%,520px); gap: 20px; overflow-wrap: anywhere; }
+.chat-empty h1 { font-size: clamp(23px, 2.2vw, 32px); line-height: 1.2; }
+.chat-empty-actions .ui-button { border-radius: 18px; }
+@media (max-width: 900px) {
+  .chat-view .message.assistant, .chat-view .message.user .message-body { padding: 16px 18px; border-radius: 20px; }
+  :root[data-theme="prism"] .rhythm-wave { right: calc(100% + 15px); }
+}

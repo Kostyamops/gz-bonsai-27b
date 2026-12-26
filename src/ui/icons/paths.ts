@@ -1,5 +1,6 @@
 export const iconPaths = {
   panel: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 3v18",
+  paperclip: "M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8",
   plus: "M12 5v14 M5 12h14",
   send: "M12 19V5 M6 11l6-6 6 6",
   stop: "M6 6h12v12H6z",

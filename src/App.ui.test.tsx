@@ -281,6 +281,11 @@ describe('rendered navigation and chat history', () => {
     await user.click(screen.getByRole('button', { name: 'Отправить' }));
     await waitFor(() => expect(ipc.invoke.mock.calls.some(([cmd]) => cmd === 'stream_chat')).toBe(true));
     const requestId = ipc.invoke.mock.calls.find(([cmd]) => cmd === 'stream_chat')![1].request.requestId;
+    await user.click(screen.getByRole('button', { name: 'Настройки' }));
+    await user.click(screen.getByRole('button', { name: 'Светлая' }));
+    await user.click(screen.getByRole('button', { name: 'Inter' }));
+    expect(document.documentElement.dataset.theme).toBe('white');
+    expect(document.documentElement.dataset.font).toBe('inter');
     await settingsItem('Диагностика');
     await emit('chat-token', { requestId, content: 'Continuing' });
     await user.click(document.querySelector('.chat-history-row > button')!);
@@ -345,5 +350,61 @@ describe('rendered navigation and chat history', () => {
     await ready(); await chatAction('Saved chat', 'Переименовать чат');
     const input=screen.getByRole('textbox', {name:'Переименовать чат'}) as HTMLInputElement; await user.clear(input); await user.type(input,'Renamed{Enter}');
     await screen.findByRole('button',{name:'Renamed'}); await chatAction('Renamed', 'Удалить чат'); await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); await waitFor(()=>expect(screen.queryByRole('button',{name:'Renamed'})).toBeNull()); expect(models.every(m=>m.installed)).toBe(true);
+  });
+});
+
+describe('04A shell and input', () => {
+  it('restores keyboard focus after search and sidebar collapse', async () => {
+    await ready();
+    const search = screen.getByRole('button', {name:'Поиск чатов'});
+    await user.click(search);
+    await user.type(screen.getByRole('searchbox'), 'missing');
+    expect(screen.queryByRole('button',{name:'Saved chat'})).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(search);
+    expect(screen.getByRole('button',{name:'Saved chat'})).toBeTruthy();
+    await user.click(document.querySelector('.brand button')!);
+    expect(document.querySelector('.sidebar')!.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('.collapsed-controls button'));
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(document.querySelector('.brand button'));
+  });
+
+  it('moves a chat into a folder and back and cancels rename', async () => {
+    await ready();
+    await user.click(screen.getByRole('button', {name:'Новая папка'}));
+    await user.type(screen.getByRole('textbox',{name:'Название папки'}), 'Test{Enter}');
+    const actions = () => user.click(screen.getByRole('button',{name:/Действия с чатом: Saved chat/}));
+    await actions();
+    await user.click(screen.getByRole('menuitem',{name:/Переместить чат · Test/}));
+    expect(screen.getByRole('button',{name:'Saved chat'}).closest('.history-folder')).toBeTruthy();
+    await actions();
+    await user.click(screen.getByRole('menuitem',{name:/Без папки/}));
+    expect(screen.getByRole('button',{name:'Saved chat'}).closest('.history-folder')).toBeNull();
+    await actions();
+    await user.click(screen.getByRole('menuitem',{name:'Переименовать чат'}));
+    await user.keyboard('abc{Escape}');
+    expect(screen.getByRole('button',{name:'Saved chat'})).toBeTruthy();
+  });
+
+  it('keeps a long draft and search disclosure when closing tools with no profiles', async () => {
+    const original = ipc.invoke.getMockImplementation()!;
+    ipc.invoke.mockImplementation(async (command,args) => command === 'mcp_profiles' ? [] : original(command,args));
+    await ready();
+    const input = document.querySelector<HTMLTextAreaElement>('.composer-input')!;
+    const draft = 'long draft\n'.repeat(60);
+    await user.click(input);
+    await user.paste(draft);
+    const web = screen.getByRole('button',{name:'Веб-поиск'});
+    await user.click(web);
+    expect(web.getAttribute('aria-pressed')).toBe('true');
+    await user.click(screen.getByRole('button',{name:'Инструменты'}));
+    expect(await screen.findByText('Нет включённых профилей')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(input.value).toBe(draft);
+    expect(document.querySelector('.search-disclosure')).toBeTruthy();
+    await user.click(web);
+    expect(document.querySelector('.search-disclosure')).toBeNull();
+    expect(ipc.invoke.mock.calls.some(([cmd])=>cmd==='web_search')).toBe(false);
   });
 });

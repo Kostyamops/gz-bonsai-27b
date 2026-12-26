@@ -1,5 +1,10 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/inter/wght-italic.css";
+
+:root[data-font="inter"], .font-inter { font-family: "Inter Variable", sans-serif; }
+.font-system { font-family: "SF Pro", -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, sans-serif;
+  font-family: "SF Pro", -apple-system, BlinkMacSystemFont, "SF Pro Text", ui-sans-serif, sans-serif;
   color: var(--text);
   background: var(--canvas);
   font-synthesis: none;

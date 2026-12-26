@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Button, Section, Select } from "../ui";
 import { translate, type Locale } from "../i18n";
-import { themes, type Theme } from "../theme";
+import { fonts, themes, type InterfaceFont, type Theme } from "../theme";
 import type { SettingsPage as Destination } from "../SettingsMenu";
 
-export function SettingsPage({ locale, theme, onLocale, onTheme, navigate }: {
+export function SettingsPage({ locale, theme, font, onFont, onLocale, onTheme, navigate }: {
+  font: InterfaceFont; onFont: (font: InterfaceFont) => void;
   locale: Locale; theme: Theme; onLocale: (v: Locale) => void; onTheme: (v: Theme) => void;
   navigate: (page: Destination | "chat") => void;
 }) {
@@ -24,8 +25,16 @@ export function SettingsPage({ locale, theme, onLocale, onTheme, navigate }: {
         <Section title={t("theme")}>
           <div className="settings-theme-options">
             {themes.map(item => <Button key={item} variant={theme === item ? "secondary" : "ghost"} aria-pressed={theme === item} onClick={() => onTheme(item)}>
-              <span className={`settings-theme-preview settings-theme-preview--${item}`} aria-hidden="true" />
+              <span className={`settings-theme-preview settings-theme-preview--${item}`} aria-hidden="true"><i /><i /><i /></span>
               {t(item === "white" ? "themeWhite" : item === "prism" ? "themePrism" : "themeBlack")}
+            </Button>)}
+          </div>
+        </Section>
+        <Section title={t("interfaceFont")} description={t("fontExample")}>
+          <div className="settings-font-options">
+            {fonts.map(item => <Button key={item} variant="ghost" aria-pressed={font === item}
+              onClick={() => onFont(item)}>
+              <span className={`font-${item}`}>{item === "inter" ? "Inter" : "SF Pro"}</span>
             </Button>)}
           </div>
         </Section>

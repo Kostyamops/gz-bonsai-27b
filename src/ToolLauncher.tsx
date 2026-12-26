@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Button, IconButton, Popover, TextField, TextArea, Select } from "./ui";
+import { Button, Popover, TextField, TextArea, Select } from "./ui";
 import type { Locale } from "./i18n";
 import type { Tool } from "./Integrations";
 import { ConnectedWriteForm, emptyWrite } from "./ConnectedWriteForm";
@@ -86,7 +86,7 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion, 
     } catch { setError(t.error); } finally { setBusy(false); }
   }
   return <Popover open={open} onOpenChange={(value) => { setOpen(value); void loadProfiles(value); }}
-    label={t.title} trigger={<IconButton icon="tools" label={t.title} />}>
+    label={t.title} trigger={<Button variant="ghost" className="composer-chip" leadingIcon="tools" aria-label={t.title}><span>{t.title}</span></Button>}>
     <div className="tool-launcher-panel">
       <strong>{t.title}</strong>
       {itmo && <div className="tool-card-actions">{(["today", "tomorrow", "scores", "grades"] as const).map((action, i) =>

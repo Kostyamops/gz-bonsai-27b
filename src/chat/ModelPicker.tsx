@@ -17,10 +17,12 @@ export function ModelPicker<T extends PickerModel>({ locale, name, phaseLabel, p
   const tone = phase === "ready" ? "success" : phase === "starting" || phase === "stopping" ? "pending" : phase === "error" ? "error" : "neutral";
   function close(action: () => void) { setOpen(false); action(); }
   return <Popover open={open} onOpenChange={(value) => { setOpen(value); if (value) onOpen(); }} label={t("localModel")}
-    trigger={<Button variant="ghost" className="model-picker"><span className="model-picker__name">{name}</span>
-      <Status tone={tone} label={phaseLabel} /><Icon name="chevronDown" size={16} /></Button>}>
+    trigger={<Button variant="ghost" className="model-picker" title={name + " · " + phaseLabel}>
+      <Status tone={tone} label={<span>{phaseLabel}</span>} /><span className="model-picker__name">{name}</span>
+      <Icon name="chevronDown" size={16} /></Button>}>
     <div className="chat-model-panel">
       <strong>{t("installedModels")}</strong>
+      <Status tone={tone} label={phaseLabel} />
       {models.length ? models.map(model => <Row key={model.id} title={model.name}
         detail={`${model.baseModelName} · ${formatSize(model.sizeBytes)} · ${model.contextSize / 1024}K`}
         meta={lineage(model)} actions={<>

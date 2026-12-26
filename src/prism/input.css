@@ -1,1 +1,77 @@
-/* 04A · input */
+.chat-view .composer-wrap { background: transparent; padding-bottom: 30px; }
+.composer-extras { max-height: 18vh; overflow-y: auto; overflow-wrap: anywhere; }
+.composer-extras:not(:empty) { padding: 4px; margin-bottom: 6px; }
+.chat-view .composer {
+  padding: 16px 16px 12px;
+  gap: 16px;
+  border-radius: var(--panel-radius);
+  background: var(--panel-fill);
+  border-color: var(--panel-edge);
+  box-shadow: var(--panel-highlight);
+  -webkit-backdrop-filter: var(--panel-filter);
+  backdrop-filter: var(--panel-filter);
+}
+.chat-view .composer .composer-input { flex: none; font-size: 16px; padding-inline: 4px; }
+.chat-view .composer .composer-input::placeholder { color: var(--muted); }
+.chat-view .composer .composer-input:focus-visible { outline: none; }
+.chat-view .composer:has(.composer-input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-view .composer-actions { gap: 8px; }
+.chat-view .composer .composer-chip {
+  display: inline-flex;
+  width: auto;
+  height: 36px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  font-size: var(--font-caption);
+  color: var(--secondary);
+}
+.chat-view .composer .composer-chip[aria-pressed="true"] { border-color: var(--focus); color: var(--focus); }
+.chat-view .composer .composer-chip[aria-pressed="true"]::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-left: 6px; }
+.chat-view .composer .composer-send {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--action);
+  color: var(--on-action);
+}
+.chat-view .composer .composer-send:disabled { background: var(--selected); color: var(--muted); }
+.chat-view .composer .composer-send.ui-button--danger svg { fill: currentColor; }
+.chat-view .composer .composer-send.ui-button--danger:hover { color: var(--danger); }
+.composer-attachment-menu { gap: 8px; }
+.composer-attachment-menu .ui-button { border-radius: 12px; }
+.ui-popover .tool-launcher-panel { display: grid; gap: 12px; overflow: auto; padding: 4px; overflow-wrap: anywhere; }
+.tool-launcher-panel > * { min-width: 0; }
+.composer-extras .pending-attachments { max-width: 100%; margin: 0; gap: 6px; }
+.composer-extras .pending-attachments > span { max-width: 100%; border-radius: 18px; padding: 2px 6px 2px 12px; font-size: var(--font-caption); color: var(--text); }
+.composer-extras .pending-attachments button { min-width: 32px; min-height: 32px; padding: 0; }
+.composer-extras .rag-documents { max-width: 100%; background: var(--panel-fill); border-radius: 12px; }
+.composer-extras .rag-document-row strong { min-width: 0; overflow-wrap: anywhere; }
+.composer-extras :is(.composer-error, .prompt-budget), .composer-wrap :is(.search-disclosure, .rag-disclosure) {
+  font-size: var(--font-caption); line-height: 17px; max-width: 100%; overflow-wrap: anywhere;
+}
+.composer-extras .composer-error { color: var(--danger); }
+@media (max-width: 760px) {
+  .chat-view .composer .composer-chip .ui-button__content > span { display: none; }
+  .chat-view .composer .composer-chip { padding-inline: 8px; }
+}
+@media (max-height: 690px) {
+  .chat-view .composer-wrap { padding-bottom: 10px; }
+  .chat-view .composer { gap: 8px; padding: 10px; }
+  .chat-view .composer .composer-input { max-height: 24vh; }
+}
+/* Keep the expanded list in the scrollable region above the editor. */
+.composer-extras .rag-documents > div {
+  position: static;
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+  grid-template-columns: minmax(0,1fr);
+}
+.composer-extras .rag-documents > summary { font-size: var(--font-caption); }
+.composer-extras .rag-document-row strong { white-space: normal; }
+.composer-extras .pending-attachments > span > span { min-width: 0; }
+.composer-extras .pending-attachments > span > button { flex: none; }

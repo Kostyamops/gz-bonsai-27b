@@ -1,3 +1,4 @@
+import { BrandMark } from "../brand/BrandMark";
 import { Button, Progress, Notice } from "../ui";
 import { translate, type Locale } from "../i18n";
 
@@ -14,6 +15,7 @@ export function ChatEmpty({ locale, state, model, size, error, progress, onPrima
     : state === "runtime" ? t("runtimeRequired") : t("startModelFirst");
   const action = state === "install" ? t("install") : state === "select" ? t("useModel") : state === "start" || state === "error" ? t("start") : undefined;
   return <section className="chat-empty">
+    <BrandMark width={62} height={56} />
     <h1>{title}</h1>
     {state !== "ready" && model && <p>{model}{size ? ` · ${size}` : ""}</p>}
     {error && <Notice tone="error">{error}</Notice>}
