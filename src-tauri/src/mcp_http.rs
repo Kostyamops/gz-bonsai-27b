@@ -251,7 +251,7 @@ async fn authorize(app: AppHandle, profile: ServerProfile) -> Result<(), String>
     .map_err(|_| "MCP_AUTH")?;
     manager.set_credential_store(KeychainStore(profile.id));
     let mut state = OAuthState::Unauthorized(manager);
-    let mut request = AuthorizationRequest::new(redirect).with_client_name("Bonsai Local");
+    let mut request = AuthorizationRequest::new(redirect).with_client_name("Bonsai");
     if let Some(id) = profile.client_id {
         request = request.with_preregistered_client(id);
     }

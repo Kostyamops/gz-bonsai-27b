@@ -168,7 +168,7 @@ impl Session {
             output,
             next: 0,
         };
-        session.request("initialize", json!({"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"Bonsai Local","version":"0.6.6"}})).await?;
+        session.request("initialize", json!({"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"Bonsai","version":"0.6.6"}})).await?;
         session
             .send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
             .await?;

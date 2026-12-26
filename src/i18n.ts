@@ -2,7 +2,7 @@ export type Locale = "ru" | "en";
 
 export const messages = {
   ru: {
-    appName: "Bonsai Local",
+    appName: "Bonsai",
     eyebrow: "Локально на вашем Mac",
     title: "Тихое место для большой модели",
     subtitle: "Выберите модель и совместимый сервер. Данные остаются на этом компьютере.",
@@ -131,7 +131,7 @@ export const messages = {
     confirmRemoveModel: "Удалить модель «{model}» с устройства? Файлы модели и поддержки изображений будут удалены. История чатов останется.",
     advancedSetup: "Ручная настройка и дополнительные параметры",
     systemReady: "Система определена",
-    aboutTitle: "О Bonsai Local",
+    aboutTitle: "О Bonsai",
     aboutText: "Лёгкое открытое приложение для простого и приватного запуска моделей Bonsai на Mac.",
     sourceCode: "Исходный код",
     untitledChat: "Новый чат",
@@ -234,7 +234,7 @@ export const messages = {
     fragments: "фрагментов",
   },
   en: {
-    appName: "Bonsai Local",
+    appName: "Bonsai",
     eyebrow: "Local on your Mac",
     title: "A quiet place for a large model",
     subtitle: "Choose a model and compatible server. Your data stays on this computer.",
@@ -363,7 +363,7 @@ export const messages = {
     confirmRemoveModel: "Remove {model} from this device? Model and vision files will be deleted. Chat history will remain.",
     advancedSetup: "Manual setup and advanced options",
     systemReady: "System detected",
-    aboutTitle: "About Bonsai Local",
+    aboutTitle: "About Bonsai",
     aboutText: "A lightweight open app for running Bonsai models privately and simply on a Mac.",
     sourceCode: "Source code",
     untitledChat: "New chat",

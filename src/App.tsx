@@ -125,7 +125,7 @@ const isTauri = "__TAURI_INTERNALS__" in window;
 const previewCatalog: ManagedCatalog = {
   runtimeVersion: "prism-b10709-9a9394a",
   runtimeInstalled: true,
-  runtimePath: "/Applications/Bonsai Local.app/Contents/Resources/runtime/llama-server",
+  runtimePath: "/Applications/Bonsai.app/Contents/Resources/runtime/llama-server",
   models: [
     { id: "bonsai-1.7b-q1", name: "Bonsai 1.7B · Q1_0", description: "", baseModelName: "Qwen3-1.7B", baseModelUrl: "https://huggingface.co/Qwen/Qwen3-1.7B", bonsaiUrl: "https://huggingface.co/prism-ml/Bonsai-1.7B-gguf", filename: "Bonsai-1.7B-Q1_0.gguf", sizeBytes: 248302272, estimatedMemoryBytes: 8 * 1024 ** 3, contextSize: 4096, installed: false },
     { id: "bonsai-4b-q1", name: "Bonsai 4B · Q1_0", description: "", baseModelName: "Qwen3-4B", baseModelUrl: "https://huggingface.co/Qwen/Qwen3-4B", bonsaiUrl: "https://huggingface.co/prism-ml/Bonsai-4B-gguf", filename: "Bonsai-4B-Q1_0.gguf", sizeBytes: 572270624, estimatedMemoryBytes: 12 * 1024 ** 3, contextSize: 8192, installed: false },
@@ -573,7 +573,7 @@ export default function App() {
       ? await invoke<DiagnosticEvent[]>("diagnostic_snapshot").catch(() => diagnosticEvents)
       : diagnosticEvents;
     const safeReport = [
-      "Bonsai Local diagnostic report",
+      "Bonsai diagnostic report",
       `App: ${systemInfo?.appVersion ?? "unknown"}`,
       `macOS: ${systemInfo?.macosVersion ?? "unknown"}`,
       `Architecture: ${systemInfo?.architecture ?? "unknown"}`,

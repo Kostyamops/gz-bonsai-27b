@@ -1,5 +1,5 @@
-<p align="center"><img src="src-tauri/icons/icon.png" width="112" alt="GZ Bonsai 27B" /></p>
-<h1 align="center">Bonsai Local</h1>
+<p align="center"><img src="src-tauri/icons/icon.png" width="112" alt="Bonsai" /></p>
+<h1 align="center">Bonsai</h1>
 <p align="center">Простое открытое macOS-приложение для приватного запуска моделей Bonsai на своём Mac.</p>
 <p align="center">
   <a href="https://github.com/globa-me/gz-bonsai-27b/releases/tag/v0.6.6"><img alt="Release 0.6.6" src="https://img.shields.io/badge/stable-0.6.6-2f6949" /></a>
@@ -9,7 +9,7 @@
 
 ![Интерфейс GZ Bonsai 27B](docs/images/app-overview.png)
 
-Bonsai Local — форк [GZ Bonsai 27B](https://github.com/globa-me/gz-bonsai-27b) от Геннадия Захарова. Исходная лицензия MIT сохранена. Сборка форка использует отдельный идентификатор приложения, каталог данных и сервис Keychain. История и настройки оригинала автоматически не переносятся.
+Bonsai — форк [GZ Bonsai 27B](https://github.com/globa-me/gz-bonsai-27b) от Геннадия Захарова. Исходная лицензия MIT сохранена. Сборка форка использует отдельный идентификатор приложения, каталог данных и сервис Keychain. История и настройки оригинала автоматически не переносятся.
 
 ## Скачать оригинальную сборку
 
