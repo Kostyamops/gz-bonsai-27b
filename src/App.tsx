@@ -33,10 +33,11 @@ import { ModelPicker } from "./chat/ModelPicker";
 import { ChatHeader } from "./chat/ChatHeader";
 import { applyTheme, readTheme } from "./theme";
 import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
+import { SettingsPage as SettingsScreen } from "./settings/SettingsPage";
 import { contextFor, MAX_CONTEXT, readContextPreferences, type ContextPreferences } from "./modelContext";
 
 type ServerPhase = "stopped" | "starting" | "ready" | "stopping" | "error";
-type View = "chat" | "models" | "diagnostics" | "about" | "integrations";
+type View = "settings" | "chat" | "models" | "diagnostics" | "about" | "integrations";
 
 interface ServerStatus {
   phase: ServerPhase;
@@ -1479,6 +1480,7 @@ export default function App() {
       <section className={`main-pane ${isDraggingFiles ? "drop-active" : ""}`}>
         {sidebarCollapsed && <div className="collapsed-controls"><IconButton ref={sidebarShowButton} icon="panel" label={t("showSidebar")} onClick={() => toggleSidebar(false)} /><SettingsMenu compact theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} /></div>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
+        {view === "settings" && <SettingsScreen locale={locale} theme={theme} onLocale={setLocale} onTheme={setTheme} navigate={setView} />}
         {view === "chat" && <div className="chat-view">
           <ChatHeader title={activeChat?.title ?? t("untitledChat")}>
             {chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}

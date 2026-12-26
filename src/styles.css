@@ -459,3 +459,12 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .chat-model-error { color: var(--danger); }
 .chat-header-actions .chat-statistics { margin: 0; }
 .app-shell .model-picker > .ui-button__content { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); white-space: normal; font-size: var(--font-control); }
+
+.settings-page { padding: 24px; max-width: 1000px; margin: 0 auto; overflow: auto; }
+.settings-page-grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; }
+.settings-page-grid nav, .settings-page-grid > div { display: flex; flex-direction: column; gap: 12px; }
+.settings-theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-theme-preview { display: block; width: 40px; height: 24px; border: 1px solid currentColor; border-radius: 4px; background: linear-gradient(90deg, var(--line) 30%, var(--canvas) 30%); }
+.settings-theme-preview--green { background: linear-gradient(90deg, var(--success) 30%, var(--raised) 30%); }
+.settings-theme-preview--black { color-scheme: dark; background: linear-gradient(90deg, CanvasText 30%, Canvas 30%); }
+@media (max-width: 900px) { .settings-page { padding: 16px; } .settings-page-grid { grid-template-columns: 140px minmax(0, 1fr); gap: 12px; } }

@@ -33,7 +33,7 @@ const external = { id: 'external-test', root: '/test/demo', runtimePath: '/test/
 let user: ReturnType<typeof userEvent.setup>;
 function settings() { return JSON.parse(localStorage.getItem(key) ?? '{}'); }
 function card(name: string) { return screen.getAllByText(name).map(x => x.closest('article')).find(Boolean)!; }
-async function settingsItem(name: string) { await user.click(screen.getByRole('button', { name: /^(Настройки|Settings)$/ })); await user.click(screen.getByRole('menuitem', { name })); }
+async function settingsItem(name: string) { await user.click(screen.getByRole('button', { name: /^(Настройки|Settings)$/ })); await user.click(within(screen.getByRole('navigation', { name: /Настройки|Settings/ })).getByRole('button', { name })); }
 async function openModels() { await settingsItem('Модели'); await screen.findByRole('heading', { name: 'Каталог Bonsai' }); }
 async function ready() { render(<App />); await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('managed_catalog')); await waitFor(() => expect(ipc.save).toHaveBeenCalled()); }
 async function remove(name: string) { await user.click(within(card(name)).getByRole('button', {name:'Удалить'})); await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); }
@@ -247,11 +247,8 @@ describe('rendered navigation and chat history', () => {
     expect(screen.getByRole('textbox')).toHaveProperty('value', 'Unsent draft');
     await user.click(screen.getByRole('button', { name: 'Скрыть боковую панель' }));
     await user.click(screen.getByRole('button', { name: 'Настройки' }));
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Настройки' }));
-    await user.click(screen.getByRole('button', { name: 'Настройки' }));
-    await user.click(screen.getByRole('menuitem', { name: 'О приложении' }));
+    expect(screen.getByRole('heading', { name: 'Настройки' })).toBeTruthy();
+    await user.click(within(screen.getByRole('navigation', {name:'Настройки'})).getByRole('button', { name: 'О приложении' }));
     const author = screen.getByRole('link', { name: 'Разработано Геннадием Захаровым' });
     expect(author.getAttribute('href')).toBe('https://zakharov.asia/ru/');
     expect(document.querySelector('.sidebar')?.textContent).not.toContain('Геннадием');
@@ -268,7 +265,7 @@ describe('rendered navigation and chat history', () => {
     await screen.findByRole('button', { name: 'Chat 99' });
     expect(document.querySelectorAll('.chat-history-row')).toHaveLength(100);
     expect(document.querySelector('.sidebar-new-chat')).toBeTruthy();
-    expect(document.querySelector('.sidebar-footer .settings-menu')).toBeTruthy();
+    expect(within(document.querySelector('.sidebar-footer') as HTMLElement).getByRole('button', { name: 'Настройки' })).toBeTruthy();
   });
 
   it('creates a chat for an empty history and keeps streaming through settings', async () => {
@@ -306,10 +303,10 @@ describe('rendered navigation and chat history', () => {
   });
 
   it('switches RU/EN, hides/restores sidebar and navigates all pages', async () => {
-    await ready(); await user.click(screen.getByRole('button',{name:'Настройки'})); await user.click(screen.getByRole('menuitemradio',{name:'English'})); await settingsItem('Models'); await screen.findByRole('heading',{name:'Models on this Mac'});
+    await ready(); await user.click(screen.getByRole('button',{name:'Настройки'})); await user.selectOptions(screen.getByRole('combobox',{name:'Язык'}),'en'); await settingsItem('Models'); await screen.findByRole('heading',{name:'Models on this Mac'});
     await user.click(screen.getByRole('button',{name:'Hide sidebar'})); expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(true);
     await user.click(screen.getByRole('button',{name:'Show sidebar'})); await settingsItem('Diagnostics'); await screen.findByRole('heading',{name:'Diagnostics'});
-    await settingsItem('About'); expect(document.querySelector('.about-page')).toBeTruthy(); await user.click(screen.getByRole('button',{name:'Settings'})); await user.click(screen.getByRole('menuitemradio',{name:'Русский'})); expect(document.documentElement.lang).toBe('ru');
+    await settingsItem('About'); expect(document.querySelector('.about-page')).toBeTruthy(); await user.click(screen.getByRole('button',{name:'Settings'})); await user.selectOptions(screen.getByRole('combobox',{name:'Language'}),'ru'); expect(document.documentElement.lang).toBe('ru');
   });
   it('preserves streamed tokens arriving while another chat deletion is being confirmed', async () => {
     phase='ready'; streamWait=new Promise(()=>{});
