@@ -1264,6 +1264,7 @@ pub fn run() {
             mcp_profiles::mcp_call,
             mcp_profiles::mcp_read_card,
             mcp_profiles::mcp_cancel_call,
+            mcp_profiles::itmo_card_read,
             itmo_transport::itmo_profile,
             itmo_transport::itmo_suggest_command,
             itmo_transport::itmo_save_profile,

@@ -1,5 +1,5 @@
 use crate::{
-    mcp_profiles::execute_internal,
+    mcp_profiles::{cancelable, execute_internal},
     tool_providers::{
         self,
         calendar::{self, CalendarBinding, Period},
@@ -90,7 +90,7 @@ pub async fn calendar_save(
     save(&app, &bindings)
 }
 #[tauri::command]
-pub async fn calendar_read(
+async fn calendar_read_inner(
     app: AppHandle,
     period: Period,
     request_id: String,
@@ -161,7 +161,7 @@ pub async fn notion_save(app: AppHandle, id: String, binding: NotionBinding) -> 
     save(&app, &bindings)
 }
 #[tauri::command]
-pub async fn notion_search(
+async fn notion_search_inner(
     app: AppHandle,
     query: String,
     request_id: String,
@@ -260,4 +260,29 @@ pub async fn notion_page(app: AppHandle, page_id: String) -> Result<String, Stri
     let mut text = String::new();
     collect(&body, &mut text);
     Ok(text.trim().to_owned())
+}
+
+#[tauri::command]
+pub async fn calendar_read(
+    app: AppHandle,
+    period: Period,
+    request_id: String,
+) -> Result<tool_providers::ToolCard, String> {
+    cancelable(
+        request_id.clone(),
+        calendar_read_inner(app, period, request_id),
+    )
+    .await
+}
+#[tauri::command]
+pub async fn notion_search(
+    app: AppHandle,
+    query: String,
+    request_id: String,
+) -> Result<tool_providers::ToolCard, String> {
+    cancelable(
+        request_id.clone(),
+        notion_search_inner(app, query, request_id),
+    )
+    .await
 }

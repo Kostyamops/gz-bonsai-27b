@@ -991,7 +991,7 @@ export default function App() {
     setChats((current) => current.map((chat) => chat.id !== chatId ? chat : { ...chat, updatedAt: Date.now(),
       messages: [...chat.messages, { id, role: "assistant", content: "", toolCard: card }] }));
     try {
-      const result = await invoke<{ items: { id: string; title: string; date?: string; time?: string; teacher?: string; room?: string; group?: string; points?: string }[] }>("itmo_read", { action });
+      const result = await invoke<{ items: { id: string; title: string; date?: string; time?: string; teacher?: string; room?: string; group?: string; points?: string }[] }>("itmo_card_read", { action, requestId: id });
       const items = result.items.map((item) => ({ id: item.id, title: item.title, date: [item.date, item.time].filter(Boolean).join(" · "),
         location: [item.room, item.teacher, item.group].filter(Boolean).join(" · "), status: item.points }));
       updateToolCard(chatId, id, { items, fetchedAt: new Date().toISOString(), state: items.length ? "ready" : "empty" });

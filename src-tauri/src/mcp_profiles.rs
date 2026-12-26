@@ -386,6 +386,37 @@ pub async fn mcp_prepare_call(
     Ok(token)
 }
 
+pub async fn cancelable<T, F>(request_id: String, future: F) -> Result<T, String>
+where
+    F: std::future::Future<Output = Result<T, String>>,
+{
+    let (tx, mut rx) = tokio::sync::watch::channel(false);
+    {
+        let mut active = running().lock().map_err(|_| "MCP_DENIED")?;
+        if active.contains_key(&request_id) {
+            return Err("MCP_DENIED".into());
+        }
+        active.insert(request_id.clone(), tx);
+    }
+    let result = tokio::select! {
+        result = future => result,
+        _ = rx.changed() => Err("MCP_CANCELLED".into()),
+    };
+    if let Ok(mut active) = running().lock() {
+        active.remove(&request_id);
+    }
+    result
+}
+
+#[tauri::command]
+pub async fn itmo_card_read(
+    app: AppHandle,
+    action: crate::tool_providers::itmo::ItmoAction,
+    request_id: String,
+) -> Result<crate::tool_providers::itmo::ItmoCard, String> {
+    cancelable(request_id, crate::itmo_transport::itmo_read(app, action)).await
+}
+
 #[tauri::command]
 pub fn mcp_cancel_call(request_id: String) {
     if let Ok(active) = running().lock() {
@@ -532,6 +563,21 @@ fn normalize_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn cancellation_stops_a_pending_read() {
+        let task = tokio::spawn(cancelable("test-cancel".into(), async {
+            std::future::pending::<Result<(), String>>().await
+        }));
+        for _ in 0..100 {
+            if running().lock().unwrap().contains_key("test-cancel") {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        mcp_cancel_call("test-cancel".into());
+        assert_eq!(task.await.unwrap(), Err("MCP_CANCELLED".into()));
+        assert!(!running().lock().unwrap().contains_key("test-cancel"));
+    }
     #[test]
     fn cards_bound_text_and_reject_unsafe_links() {
         let body = json!({"results": (0..120).map(|i| json!({"title": format!("Item {i}"), "url": "javascript:alert(1)"})).collect::<Vec<_>>()});
