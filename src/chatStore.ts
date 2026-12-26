@@ -1,3 +1,4 @@
+import type { ToolCard } from "./toolCards";
 import type { MessageMetrics } from "./chatMetrics";
 import type { DocumentSource } from "./rag";
 
@@ -29,6 +30,7 @@ export interface ChatMessage {
   error?: string;
   stopped?: boolean;
   pending?: boolean;
+  toolCard?: ToolCard;
 }
 
 export interface ChatSession {
@@ -136,7 +138,9 @@ export function restoreAutoChatTitle(chat: ChatSession): ChatSession {
 export function restoreInterruptedAnswers(chat: ChatSession, error: string): ChatSession {
   return {
     ...chat,
-    messages: chat.messages.map((message) => message.role === "assistant" && message.pending
+    messages: chat.messages.map((message) => message.toolCard?.state === "loading"
+      ? { ...message, toolCard: { ...message.toolCard, state: "cancelled" as const } }
+      : message.role === "assistant" && message.pending
       ? { ...message, pending: false, error }
       : message),
   };

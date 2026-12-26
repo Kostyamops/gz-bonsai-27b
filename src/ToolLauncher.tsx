@@ -1,0 +1,97 @@
+import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { Locale } from "./i18n";
+import type { Tool } from "./Integrations";
+interface Profile { id: string; name: string; enabled: boolean; readTools: string[] }
+export interface ToolRun { profile: string; tool: string; args: Record<string, unknown>; token?: string }
+const labels = {
+  ru: { title: "Инструменты", profile: "Источник", tool: "Инструмент", params: "Параметры JSON", run: "Выполнить", review: "Проверить вызов", confirm: "Подтвердить точные параметры", error: "Не удалось подготовить вызов", settings: "Настроить интеграции", none: "Нет включённых профилей" },
+  en: { title: "Tools", profile: "Source", tool: "Tool", params: "Arguments JSON", run: "Run", review: "Review call", confirm: "Confirm these arguments", error: "Could not prepare the call", settings: "Configure integrations", none: "No enabled profiles" },
+} as const;
+interface Field { type?: string; enum?: unknown[]; description?: string }
+export function ToolLauncher({ locale, onRun, onSettings }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void }) {
+  const t = labels[locale];
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profile, setProfile] = useState("");
+  const [tools, setTools] = useState<Tool[]>([]);
+  const [tool, setTool] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [json, setJson] = useState("{}");
+  const [review, setReview] = useState<ToolRun | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const selected = tools.find((item) => item.name === tool);
+  const schema = selected?.inputSchema as { properties?: Record<string, Field>; required?: string[] } | undefined;
+  const fields = Object.entries(schema?.properties ?? {});
+  const simple = Boolean(schema && schema.properties && fields.every(([, f]) => ["string", "number", "integer", "boolean"].includes(f.type ?? "") && (!f.enum || f.enum.every((v) => typeof v === "string"))));
+  const allowed = profiles.find((p) => p.id === profile)?.readTools.includes(tool);
+  async function loadProfiles(open: boolean) {
+    if (!open) return;
+    try { setProfiles((await invoke<Profile[]>("mcp_profiles")).filter((p) => p.enabled)); }
+    catch { setError(t.error); }
+  }
+  async function chooseProfile(id: string) {
+    setProfile(id); setTools([]); setTool(""); setReview(null); setValues({}); setError("");
+    if (!id) return;
+    setBusy(true);
+    try { setTools(await invoke<Tool[]>("mcp_tools", { id })); }
+    catch { setError(t.error); } finally { setBusy(false); }
+  }
+  function argsFromForm(): Record<string, unknown> {
+    if (!simple) {
+      const parsed: unknown = JSON.parse(json);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+      return parsed as Record<string, unknown>;
+    }
+    const args: Record<string, unknown> = {};
+    for (const [key, field] of fields) {
+      const value = values[key];
+      if (value === undefined || value === "") {
+        if (schema?.required?.includes(key)) {
+          if (field.type === "boolean") args[key] = false;
+          else throw new Error();
+        }
+        continue;
+      }
+      if (field.type === "number" || field.type === "integer") {
+        const n = Number(value);
+        if (!Number.isFinite(n) || (field.type === "integer" && !Number.isInteger(n))) throw new Error();
+        args[key] = n;
+      } else args[key] = field.type === "boolean" ? value === "true" : value;
+    }
+    return args;
+  }
+  async function submit() {
+    setError("");
+    try {
+      const run = { profile, tool, args: argsFromForm() };
+      if (allowed) { onRun(run); setReview(null); return; }
+      setBusy(true);
+      const token = await invoke<string>("mcp_prepare_call", { id: profile, tool, args: run.args });
+      setReview({ ...run, token });
+    } catch { setError(t.error); } finally { setBusy(false); }
+  }
+  return <details className="tool-launcher" onToggle={(e) => void loadProfiles(e.currentTarget.open)}>
+    <summary aria-label={t.title} title={t.title}>⌘</summary>
+    <div className="tool-launcher-panel">
+      <strong>{t.title}</strong>
+      {!profiles.length && <p>{t.none}</p>}
+      <label>{t.profile}<select value={profile} disabled={busy} onChange={(e) => void chooseProfile(e.target.value)}>
+        <option value="">—</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select></label>
+      {tools.length > 0 && <label>{t.tool}<select value={tool} onChange={(e) => { setTool(e.target.value); setValues({}); setJson("{}"); setReview(null); }}>
+        <option value="">—</option>{tools.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+      </select></label>}
+      {tool && (simple ? fields.map(([key, field]) => <label key={key}>{key}{schema?.required?.includes(key) ? " *" : ""}
+        {field.enum || field.type === "boolean" ? <select value={values[key] ?? ""} onChange={(e) => { setValues({ ...values, [key]: e.target.value }); setReview(null); }}>
+          <option value="">—</option>{(field.enum ?? ["true", "false"]).map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
+        </select> : <input type={field.type === "string" ? "text" : "number"} value={values[key] ?? ""} onChange={(e) => { setValues({ ...values, [key]: e.target.value }); setReview(null); }} />}
+      </label>) : <label>{t.params}<textarea value={json} onChange={(e) => { setJson(e.target.value); setReview(null); }} /></label>)}
+      {review ? <><pre>{JSON.stringify({ tool: review.tool, arguments: review.args }, null, 2)}</pre>
+        <button onClick={() => { onRun(review); setReview(null); }}>{t.confirm}</button></>
+        : tool && <button disabled={busy} onClick={() => void submit()}>{allowed ? t.run : t.review}</button>}
+      {error && <p role="alert">{error}</p>}
+      <button onClick={onSettings}>{t.settings}</button>
+    </div>
+  </details>;
+}

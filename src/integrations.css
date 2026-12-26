@@ -4,3 +4,14 @@
 .integrations input:not([type=checkbox]), .integrations textarea { min-width: 0; flex: 1; background: var(--surface-white); color: inherit; border: 1px solid var(--tone-23); border-radius: 6px; padding: 6px; }
 .integrations button, .integrations select { border: 1px solid var(--tone-23); border-radius: 7px; background: var(--surface-white); color: inherit; padding: 6px 9px; }
 .integrations pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-launcher { position: relative; }
+.tool-launcher > summary { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; cursor: pointer; list-style: none; }
+.tool-launcher-panel { position: absolute; z-index: 35; bottom: 42px; left: 0; width: min(340px, 70vw); max-height: 55vh; overflow-y: auto; display: grid; gap: 8px; padding: 14px; border: 1px solid var(--tone-23); border-radius: 12px; background: var(--surface-white); color: var(--tone-0); box-shadow: 0 8px 26px var(--tone-207); }
+.tool-launcher-panel label, .tool-card article { display: grid; gap: 4px; }
+.tool-launcher-panel input, .tool-launcher-panel select, .tool-launcher-panel textarea { min-width: 0; width: 100%; color: inherit; background: var(--surface-white); border: 1px solid var(--tone-23); border-radius: 6px; padding: 6px; }
+.tool-launcher-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-card { border: 1px solid var(--tone-23); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.tool-card article { border-top: 1px solid var(--tone-23); padding-top: 6px; overflow-wrap: anywhere; }
+.tool-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-card button, .tool-launcher-panel button { border: 1px solid var(--tone-23); border-radius: 7px; padding: 6px 9px; background: var(--surface-white); color: inherit; }
+.composer .tool-launcher-panel button { width: auto; height: auto; color: inherit; border: 1px solid var(--tone-23); background: var(--surface-white); }

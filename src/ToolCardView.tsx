@@ -1,0 +1,31 @@
+import { useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import type { Locale } from "./i18n";
+import { safeCardUrl, type ToolCard } from "./toolCards";
+const labels = {
+  ru: { loading: "Загрузка…", empty: "Нет результатов", cancelled: "Отменено", error: "Не удалось выполнить запрос", more: "Ещё", refresh: "Обновить", ask: "Спросить по карточке", stop: "Остановить", source: "Открыть источник" },
+  en: { loading: "Loading…", empty: "No results", cancelled: "Cancelled", error: "Request failed", more: "More", refresh: "Refresh", ask: "Ask about card", stop: "Stop", source: "Open source" },
+} as const;
+export function ToolCardView({ card, locale, onCancel, onRefresh, onAsk }: {
+  card: ToolCard; locale: Locale; onCancel?: () => void; onRefresh?: () => void; onAsk: () => void;
+}) {
+  const t = labels[locale];
+  const [count, setCount] = useState(5);
+  return <section className="tool-card" aria-label={card.title}>
+    <strong>{card.title}</strong>
+    {card.state === "loading" ? <p role="status">{t.loading} {onCancel && <button onClick={onCancel}>{t.stop}</button>}</p>
+      : card.state === "error" || card.state === "cancelled" ? <p role="status">{card.state === "error" ? t.error : t.cancelled}</p>
+      : !card.items.length ? <p>{t.empty}</p> : card.items.slice(0, count).map((item) => {
+        const url = safeCardUrl(item.sourceUrl);
+        return <article key={item.id}><strong>{item.title}</strong>
+          <span>{[item.status, item.date, item.location].filter(Boolean).join(" · ")}</span>
+          {url && <a href={url} onClick={(event) => { event.preventDefault(); void openUrl(url); }}>{t.source}</a>}
+        </article>;
+      })}
+    {!card.state || card.state === "ready" || card.state === "empty" ? <div className="tool-card-actions">
+      {count < card.items.length && <button onClick={() => setCount((n) => n + 5)}>{t.more}</button>}
+      {onRefresh && <button onClick={onRefresh}>{t.refresh}</button>}
+      {card.items.length > 0 && <button onClick={onAsk}>{t.ask}</button>}
+    </div> : null}
+  </section>;
+}

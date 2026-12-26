@@ -15,7 +15,7 @@ export function promptContent(message: ChatMessage, describeImages: string, incl
 
 // Keep recent dialogue, but never replay a previous file or image payload.
 export function buildPromptHistory(messages: ChatMessage[], current: ChatMessage, describeImages: string) {
-  const previous = messages.filter((message) => !(message.role === "assistant" && message.error)).slice(-8);
+  const previous = messages.filter((message) => !message.toolCard && !(message.role === "assistant" && message.error)).slice(-8);
   return [...previous.map((message) => ({ role: message.role, content: promptContent(message, describeImages, false) })),
     { role: current.role, content: promptContent(current, describeImages, true) }];
 }

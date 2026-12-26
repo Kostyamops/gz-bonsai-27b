@@ -20,6 +20,9 @@ import { externalChatModel, type ExternalProfile } from "./externalProfiles";
 import { ExternalProfilesPanel } from "./ExternalProfilesPanel";
 import { ItmoPanel } from "./ItmoPanel";
 import { Integrations } from "./Integrations";
+import { ToolLauncher, type ToolRun } from "./ToolLauncher";
+import { ToolCardView } from "./ToolCardView";
+import { cardExcerpt, type ToolCard } from "./toolCards";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { applyTheme, readTheme } from "./theme";
@@ -205,6 +208,7 @@ export default function App() {
   const [port, setPort] = useState(saved.port ?? 18081);
   const [status, setStatus] = useState<ServerStatus>({ phase: "stopped", port });
   const [logs, setLogs] = useState<string[]>([]);
+  const toolRuns = useRef(new Map<string, ToolRun>());
   const [chats, setChats] = useState<ChatSession[]>([]);
   const [folders, setFolders] = useState<ChatFolder[]>([]);
   const [historySearch, setHistorySearch] = useState("");
@@ -905,6 +909,35 @@ export default function App() {
     setView("chat");
   }
 
+  function updateToolCard(chatId: string, id: string, patch: Partial<ToolCard>) {
+    setChats((current) => current.map((chat) => chat.id !== chatId ? chat : { ...chat,
+      messages: chat.messages.map((message) => message.id !== id || !message.toolCard || message.toolCard.state !== "loading"
+        ? message : { ...message, toolCard: { ...message.toolCard, ...patch } }) }));
+  }
+  async function runTool(run: ToolRun) {
+    const chatId = latestActiveChatId.current;
+    if (!chatId || !historyLoaded) return;
+    const id = crypto.randomUUID();
+    const card: ToolCard = { version: 1, id, serverId: run.profile, kind: run.tool, title: run.tool, items: [], fetchedAt: "", state: "loading" };
+    if (!run.token) toolRuns.current.set(id, run);
+    setChats((current) => current.map((chat) => chat.id !== chatId ? chat : { ...chat, updatedAt: Date.now(),
+      messages: [...chat.messages, { id, role: "assistant", content: "", toolCard: card }] }));
+    try {
+      const result = run.token
+        ? await invoke<ToolCard>("mcp_call", { token: run.token, requestId: id })
+        : await invoke<ToolCard>("mcp_read_card", { id: run.profile, tool: run.tool, args: run.args, requestId: id });
+      updateToolCard(chatId, id, { ...result, state: result.items.length ? "ready" : "empty" });
+    } catch (error) {
+      updateToolCard(chatId, id, { state: String(error).includes("CANCELLED") ? "cancelled" : "error" });
+      toolRuns.current.delete(id);
+    }
+  }
+  function cancelTool(chatId: string, id: string) {
+    updateToolCard(chatId, id, { state: "cancelled" });
+    toolRuns.current.delete(id);
+    void invoke("mcp_cancel_call", { requestId: id }).catch(() => undefined);
+  }
+
   function navigateSettings(page: SettingsPage) {
     setView(page);
   }
@@ -1120,9 +1153,8 @@ export default function App() {
     }
     const requestId = crypto.randomUUID();
     const chatId = activeChat.id;
-    const previousMessages = retry
-      ? activeChat.messages.filter((message) => message.id !== retry.userMessage.id && message.id !== retry.assistantId)
-      : activeChat.messages;
+    const previousMessages = activeChat.messages.filter((message) => !message.toolCard &&
+      (!retry || (message.id !== retry.userMessage.id && message.id !== retry.assistantId)));
     activeRequestChatId.current = chatId;
     setActiveRequest(requestId);
     setPromptBudget(null);
@@ -1382,6 +1414,10 @@ export default function App() {
                 <div className="message-body">
                   <div className="message-role">{message.role === "user" ? t("you") : t("assistant")}</div>
                   {message.attachments?.length ? <div className="message-attachments">{message.attachments.map((attachment) => attachment.kind === "image" ? <img key={attachment.id} src={attachment.content} alt={attachment.name} /> : <span key={attachment.id}>{attachment.name}</span>)}</div> : null}
+                  {message.toolCard && <ToolCardView card={message.toolCard} locale={locale}
+                    onCancel={() => cancelTool(activeChatId!, message.id)}
+                    onRefresh={toolRuns.current.has(message.id) ? () => { const run = toolRuns.current.get(message.id); if (run) void runTool(run); } : undefined}
+                    onAsk={() => { setDraft((locale === "ru" ? "Вопрос по данным карточки: " : "Question about these card data: ") + cardExcerpt(message.toolCard!)); }} />}
                   {message.role === "assistant" ? message.content ? <MarkdownMessage>{message.content}</MarkdownMessage> : activeRequest === message.id ? <GeneratingIndicator label={t("generating")} /> : null : <div className="plain-message">{message.content}</div>}
                   {message.error && <div className="message-error" role="alert"><span>{message.error}</span>{messages.at(-1)?.id === message.id && status.phase === "ready" && <button onClick={() => void retryMessage(message.id)}>{t("retryAnswer")}</button>}</div>}
                   {sources?.length ? <div className="sources"><small>{t("sources")}</small>{sources.map((source, index) => <ExternalLink href={source.url} key={`${message.id}-${index}-${source.url}`}>{index + 1}. {source.title}{source.age ? ` · ${source.age}` : ""}</ExternalLink>)}<em>{t("sourcesSessionOnly")}</em></div> : null}
@@ -1405,7 +1441,7 @@ export default function App() {
             <div className="composer">
               <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
               <div className="composer-actions">
-                <button className="tool-button" onClick={() => setView("integrations")} aria-label={t("integrations")} title={t("integrations")}>⌘</button>
+                {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onSettings={() => setView("integrations")} />}
                 <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
                 <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>
                 <button className={`tool-button search-toggle ${webSearchEnabled ? "active" : ""}`} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} aria-pressed={webSearchEnabled} aria-label={t("webSearch")} title={t("webSearch")}><GlobeIcon /></button>

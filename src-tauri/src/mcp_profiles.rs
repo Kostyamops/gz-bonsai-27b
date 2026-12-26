@@ -5,7 +5,12 @@ use crate::{
 use keyring::{Entry, Error as KeyringError};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
 use tauri::{AppHandle, Manager};
 
 static FILE_LOCK: Mutex<()> = Mutex::new(());
@@ -202,19 +207,25 @@ pub fn mcp_remove(app: AppHandle, id: String) -> Result<Vec<ServerProfile>, Stri
     write(&app, &profiles)?;
     Ok(profiles)
 }
-pub async fn execute(
+async fn execute_internal(
     app: &AppHandle,
     id: &str,
     call: Option<(&str, Value)>,
+    confirmed: bool,
 ) -> Result<Value, String> {
     let (profile, secrets) = {
         let _guard = FILE_LOCK.lock().map_err(|_| "MCP_STORAGE")?;
-        let profile = read(app)?
+        let mut profile = read(app)?
             .into_iter()
             .find(|p| p.id == id)
             .ok_or("MCP_PROFILE")?;
         if !profile.enabled {
             return Err("MCP_DISABLED".into());
+        }
+        if confirmed {
+            if let Some((name, _)) = &call {
+                profile.read_tools.push((*name).to_owned());
+            }
         }
         let secrets: std::collections::BTreeMap<String, String> = if profile.env_names.is_empty() {
             Default::default()
@@ -279,11 +290,220 @@ pub fn mcp_logout(app: AppHandle, id: String) -> Result<(), String> {
 }
 #[tauri::command]
 pub async fn mcp_tools(app: AppHandle, id: String) -> Result<Value, String> {
-    execute(&app, &id, None).await
+    execute_internal(&app, &id, None, false).await
+}
+#[derive(Clone)]
+struct PendingCall {
+    profile: String,
+    tool: String,
+    args: Value,
+    expires: Instant,
+}
+static CALLS: OnceLock<Mutex<HashMap<String, PendingCall>>> = OnceLock::new();
+static RUNNING: OnceLock<Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>>> =
+    OnceLock::new();
+fn calls() -> &'static Mutex<HashMap<String, PendingCall>> {
+    CALLS.get_or_init(Default::default)
+}
+fn running() -> &'static Mutex<HashMap<String, tokio::sync::watch::Sender<bool>>> {
+    RUNNING.get_or_init(Default::default)
+}
+
+#[tauri::command]
+pub async fn mcp_prepare_call(
+    app: AppHandle,
+    id: String,
+    tool: String,
+    args: Value,
+) -> Result<String, String> {
+    let list = execute_internal(&app, &id, None, false).await?;
+    let tools: Vec<crate::tool_providers::ToolSpec> =
+        serde_json::from_value(list).map_err(|_| "MCP_LIST")?;
+    let spec = tools.iter().find(|t| t.name == tool).ok_or("MCP_DENIED")?;
+    crate::mcp_client::validate_arguments(spec, &args)?;
+    let token = new_id()?;
+    let mut pending = calls().lock().map_err(|_| "MCP_DENIED")?;
+    pending.retain(|_, p| p.expires > Instant::now());
+    if pending.len() >= 100 {
+        return Err("MCP_DENIED".into());
+    }
+    pending.insert(
+        token.clone(),
+        PendingCall {
+            profile: id,
+            tool,
+            args,
+            expires: Instant::now() + Duration::from_secs(120),
+        },
+    );
+    Ok(token)
+}
+
+#[tauri::command]
+pub fn mcp_cancel_call(request_id: String) {
+    if let Ok(active) = running().lock() {
+        if let Some(tx) = active.get(&request_id) {
+            let _ = tx.send(true);
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn mcp_read_card(
+    app: AppHandle,
+    id: String,
+    tool: String,
+    args: Value,
+    request_id: String,
+) -> Result<crate::tool_providers::ToolCard, String> {
+    let (tx, mut rx) = tokio::sync::watch::channel(false);
+    {
+        let mut active = running().lock().map_err(|_| "MCP_DENIED")?;
+        if active.contains_key(&request_id) {
+            return Err("MCP_DENIED".into());
+        }
+        active.insert(request_id.clone(), tx);
+    }
+    let result = tokio::select! {
+        result = execute_internal(&app, &id, Some((&tool, args)), false) => result,
+        _ = rx.changed() => Err("MCP_CANCELLED".into()),
+    };
+    if let Ok(mut active) = running().lock() {
+        active.remove(&request_id);
+    }
+    let body = card_body(&result?)?;
+    Ok(normalize_card(&request_id, &id, &tool, &body))
+}
+
+#[tauri::command]
+pub async fn mcp_call(
+    app: AppHandle,
+    token: String,
+    request_id: String,
+) -> Result<crate::tool_providers::ToolCard, String> {
+    let pending = calls()
+        .lock()
+        .map_err(|_| "MCP_DENIED")?
+        .remove(&token)
+        .ok_or("MCP_DENIED")?;
+    if pending.expires <= Instant::now() {
+        return Err("MCP_DENIED".into());
+    }
+    let (tx, mut rx) = tokio::sync::watch::channel(false);
+    {
+        let mut active = running().lock().map_err(|_| "MCP_DENIED")?;
+        if active.contains_key(&request_id) {
+            return Err("MCP_DENIED".into());
+        }
+        active.insert(request_id.clone(), tx);
+    }
+    let result = tokio::select! {
+        result = execute_internal(&app, &pending.profile, Some((&pending.tool, pending.args.clone())), true) => result,
+        _ = rx.changed() => Err("MCP_CANCELLED".into()),
+    };
+    if let Ok(mut active) = running().lock() {
+        active.remove(&request_id);
+    }
+    let body = card_body(&result?)?;
+    Ok(normalize_card(
+        &request_id,
+        &pending.profile,
+        &pending.tool,
+        &body,
+    ))
+}
+
+fn card_body(result: &Value) -> Result<Value, String> {
+    if result["isError"] == true {
+        return Err("MCP_CALL".into());
+    }
+    if let Some(body) = result.get("structuredContent") {
+        return Ok(body.clone());
+    }
+    if let Some(parts) = result["content"].as_array() {
+        let texts: Vec<_> = parts
+            .iter()
+            .filter_map(|p| p["text"].as_str())
+            .take(100)
+            .collect();
+        if texts.len() == 1 {
+            if let Ok(value) = serde_json::from_str(texts[0]) {
+                return Ok(value);
+            }
+        }
+        return Ok(Value::Array(
+            texts
+                .into_iter()
+                .map(|t| Value::String(t.chars().take(500).collect()))
+                .collect(),
+        ));
+    }
+    Err("MCP_RESPONSE".into())
+}
+
+fn normalize_card(
+    id: &str,
+    profile: &str,
+    tool: &str,
+    body: &Value,
+) -> crate::tool_providers::ToolCard {
+    use crate::tool_providers::{make_card, safe_url, text_value, CardItem};
+    let entries: Vec<&Value> = body
+        .as_array()
+        .or_else(|| body["results"].as_array())
+        .or_else(|| body["items"].as_array())
+        .or_else(|| body["events"].as_array())
+        .map(|a| a.iter().take(100).collect())
+        .unwrap_or_else(|| if body.is_null() { vec![] } else { vec![body] });
+    let items = entries
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let title = text_value(&item["title"])
+                .or_else(|| text_value(&item["name"]))
+                .or_else(|| text_value(&item["text"]))
+                .or_else(|| item.as_str().map(|s| s.chars().take(500).collect()))?;
+            Some(CardItem {
+                id: i.to_string(),
+                title,
+                status: text_value(&item["status"]),
+                date: text_value(&item["date"]).or_else(|| text_value(&item["start"])),
+                location: text_value(&item["location"]),
+                source_url: safe_url(item["url"].as_str()),
+            })
+        })
+        .collect();
+    make_card(
+        id,
+        profile,
+        tool,
+        tool,
+        &chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).to_rfc3339(),
+        items,
+    )
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cards_bound_text_and_reject_unsafe_links() {
+        let body = json!({"results": (0..120).map(|i| json!({"title": format!("Item {i}"), "url": "javascript:alert(1)"})).collect::<Vec<_>>()});
+        let card = normalize_card("id", "profile", "search", &body);
+        assert_eq!(card.items.len(), 100);
+        assert!(card.items.iter().all(|i| i.source_url.is_none()));
+        assert!(
+            normalize_card("id", "profile", "search", &json!({"results": []}))
+                .items
+                .is_empty()
+        );
+        let text = card_body(&json!({"content":[{"type":"text","text":"<script>hello</script>"}]}))
+            .unwrap();
+        assert_eq!(
+            normalize_card("id", "profile", "search", &text).items[0].title,
+            "<script>hello</script>"
+        );
+        assert!(card_body(&json!({"isError":true})).is_err());
+    }
     #[test]
     fn import_rejects_unsupported_fields_and_hides_values_in_preview_shape() {
         let raw = r#"{"mcpServers":{"test":{"command":"node","args":["server.js"],"env":{"TOKEN":"secret"}}}}"#;
