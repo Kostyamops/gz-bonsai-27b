@@ -5,6 +5,7 @@ import type { Tool } from "./Integrations";
 import { ConnectedWriteForm, emptyWrite } from "./ConnectedWriteForm";
 import type { WriteRequest } from "./WriteDraftForm";
 interface Profile { id: string; name: string; enabled: boolean; readTools: string[]; writeTools?: string[] }
+export type ItmoAction = "today" | "tomorrow" | "scores" | "grades";
 export type Period = "today" | "tomorrow" | "week";
 export interface ToolRun { profile: string; tool: string; args: Record<string, unknown>; token?: string }
 const labels = {
@@ -12,9 +13,10 @@ const labels = {
   en: { title: "Tools", profile: "Source", tool: "Tool", params: "Arguments JSON", run: "Run", review: "Review call", confirm: "Confirm these arguments", error: "Could not prepare the call", settings: "Configure integrations", none: "No enabled profiles" },
 } as const;
 interface Field { type?: string; enum?: unknown[]; description?: string }
-export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void; onCalendar: (period: Period) => void; onNotion: (query: string) => void }) {
+export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion, onItmo }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void; onCalendar: (period: Period) => void; onNotion: (query: string) => void; onItmo: (action: ItmoAction) => void }) {
   const t = labels[locale];
   const [writeDraft, setWriteDraft] = useState<WriteRequest | null>(null);
+  const [itmo, setItmo] = useState(false);
   const [notion, setNotion] = useState(false);
   const [query, setQuery] = useState("");
   const [calendar, setCalendar] = useState(false);
@@ -34,6 +36,7 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }
   const allowed = profiles.find((p) => p.id === profile)?.readTools.includes(tool);
   async function loadProfiles(open: boolean) {
     if (!open) return;
+    void invoke("itmo_profile").then((value) => setItmo(Boolean(value))).catch(() => undefined);
     void invoke("notion_binding").then((value) => setNotion(Boolean(value))).catch(() => undefined);
     void invoke("calendar_binding").then((value) => setCalendar(Boolean(value))).catch(() => undefined);
     try { setProfiles((await invoke<Profile[]>("mcp_profiles")).filter((p) => p.enabled)); }
@@ -84,6 +87,8 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }
     <summary aria-label={t.title} title={t.title}>⌘</summary>
     <div className="tool-launcher-panel">
       <strong>{t.title}</strong>
+      {itmo && <div className="tool-card-actions">{(["today", "tomorrow", "scores", "grades"] as const).map((action, i) =>
+        <button key={action} onClick={() => onItmo(action)}>ITMO · {(locale === "ru" ? ["пары сегодня", "пары завтра", "баллы", "зачётка"] : ["classes today", "classes tomorrow", "points", "grades"])[i]}</button>)}</div>}
       {calendar && <div className="tool-card-actions">{(["today", "tomorrow", "week"] as const).map((period, i) =>
         <button key={period} onClick={() => onCalendar(period)}>Calendar · {(locale === "ru" ? ["сегодня", "завтра", "неделя"] : ["today", "tomorrow", "week"])[i]}</button>)}</div>}
       {notion && <form onSubmit={(e) => { e.preventDefault(); if (query.trim()) onNotion(query.trim().slice(0, 256)); }}>

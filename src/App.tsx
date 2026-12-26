@@ -20,7 +20,7 @@ import { externalChatModel, type ExternalProfile } from "./externalProfiles";
 import { ExternalProfilesPanel } from "./ExternalProfilesPanel";
 import { ItmoPanel } from "./ItmoPanel";
 import { Integrations } from "./Integrations";
-import { ToolLauncher, type ToolRun, type Period } from "./ToolLauncher";
+import { ToolLauncher, type ToolRun, type Period, type ItmoAction } from "./ToolLauncher";
 import { ToolCardView } from "./ToolCardView";
 import { cardExcerpt, type ToolCard } from "./toolCards";
 import { ContextSettings } from "./ContextSettings";
@@ -932,6 +932,20 @@ export default function App() {
       toolRuns.current.delete(id);
     }
   }
+  async function runItmo(action: ItmoAction) {
+    const chatId = latestActiveChatId.current;
+    if (!chatId || !historyLoaded) return;
+    const id = crypto.randomUUID();
+    const card: ToolCard = { version: 1, id, serverId: "itmo", kind: "itmo", title: "ИТМО", items: [], fetchedAt: "", state: "loading" };
+    setChats((current) => current.map((chat) => chat.id !== chatId ? chat : { ...chat, updatedAt: Date.now(),
+      messages: [...chat.messages, { id, role: "assistant", content: "", toolCard: card }] }));
+    try {
+      const result = await invoke<{ items: { id: string; title: string; date?: string; time?: string; teacher?: string; room?: string; group?: string; points?: string }[] }>("itmo_read", { action });
+      const items = result.items.map((item) => ({ id: item.id, title: item.title, date: [item.date, item.time].filter(Boolean).join(" · "),
+        location: [item.room, item.teacher, item.group].filter(Boolean).join(" · "), status: item.points }));
+      updateToolCard(chatId, id, { items, fetchedAt: new Date().toISOString(), state: items.length ? "ready" : "empty" });
+    } catch { updateToolCard(chatId, id, { state: "error" }); }
+  }
   async function runNotion(query: string) {
     const chatId = latestActiveChatId.current;
     if (!chatId || !historyLoaded) return;
@@ -1466,7 +1480,7 @@ export default function App() {
             <div className="composer">
               <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
               <div className="composer-actions">
-                {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onNotion={(query) => void runNotion(query)} onSettings={() => setView("integrations")} />}
+                {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onNotion={(query) => void runNotion(query)} onItmo={(action) => void runItmo(action)} onSettings={() => setView("integrations")} />}
                 <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
                 <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>
                 <button className={`tool-button search-toggle ${webSearchEnabled ? "active" : ""}`} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} aria-pressed={webSearchEnabled} aria-label={t("webSearch")} title={t("webSearch")}><GlobeIcon /></button>
