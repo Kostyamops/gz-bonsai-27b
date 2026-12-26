@@ -1,0 +1,4 @@
+body { margin: 0; color: var(--text); font-family: -apple-system, system-ui, sans-serif; }
+* { box-sizing: border-box; }
+.design-stand { display: grid; gap: var(--space-6); max-width: 760px; margin: auto; padding: var(--space-6); }
+.stand-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

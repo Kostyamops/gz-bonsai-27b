@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "test": "vitest run",
     "test:ui": "vitest run src/App.ui.test.tsx",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:design": "node scripts/check-design.mjs && node --test tests/design/check-fixtures.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
