@@ -61,6 +61,7 @@ struct ServerStatus {
     detail: Option<String>,
     model_name: Option<String>,
     context_size: Option<u32>,
+    model_context_limit: Option<u32>,
     memory_bytes: Option<u64>,
     backend: Option<String>,
 }
@@ -316,6 +317,8 @@ fn server_args(
         model.display().to_string(),
         "-c".into(),
         config.context_size.to_string(),
+        "--parallel".into(),
+        "1".into(),
         "-ngl".into(),
         "99".into(),
     ];
@@ -339,6 +342,23 @@ fn matches_instance(models: &serde_json::Value, instance_id: &str) -> bool {
             .iter()
             .any(|item| item["id"].as_str() == Some(instance_id))
     })
+}
+
+fn verified_slot_size(slots: &serde_json::Value, requested: u32) -> Result<u32, String> {
+    let slots = slots.as_array().ok_or("Invalid slots response")?;
+    if slots.len() != 1 {
+        return Err("The runtime must expose exactly one context slot".into());
+    }
+    let actual = slots[0]["n_ctx"]
+        .as_u64()
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or("The runtime did not report the slot context size")?;
+    if actual < requested {
+        return Err(format!(
+            "Runtime slot has {actual} tokens, fewer than the requested {requested}"
+        ));
+    }
+    Ok(actual)
 }
 
 fn bind_probe(address: SocketAddr) -> Result<TcpListener, String> {
@@ -464,6 +484,7 @@ async fn start_server(
             .and_then(|value| value.to_str())
             .map(ToOwned::to_owned),
         context_size: Some(config.context_size),
+        model_context_limit: None,
         memory_bytes: None,
         backend: Some("llama.cpp · Metal · optimized for Apple Silicon".into()),
     };
@@ -572,6 +593,7 @@ async fn start_server(
                             .and_then(|value| value.to_str())
                             .map(ToOwned::to_owned),
                         context_size: Some(config.context_size),
+                        model_context_limit: None,
                         memory_bytes: None,
                         backend: Some("llama.cpp · Metal · optimized for Apple Silicon".into()),
                     };
@@ -587,7 +609,7 @@ async fn start_server(
             .send()
             .await
             .is_ok_and(|response| response.status().is_success());
-        let owned = if healthy {
+        let owned_models = if healthy {
             match state
                 .client
                 .get(format!("http://{HOST}:{}/v1/models", config.port))
@@ -598,13 +620,42 @@ async fn start_server(
                 Ok(response) if response.status().is_success() => response
                     .json::<serde_json::Value>()
                     .await
-                    .is_ok_and(|models| matches_instance(&models, &instance_id)),
-                _ => false,
+                    .ok()
+                    .filter(|models| matches_instance(models, &instance_id)),
+                _ => None,
             }
         } else {
-            false
+            None
         };
-        if owned {
+        if let Some(models) = owned_models {
+            let model_context_limit = models["data"][0]["meta"]["n_ctx_train"]
+                .as_u64()
+                .and_then(|value| u32::try_from(value).ok())
+                .filter(|value| *value >= 1024);
+            let slot_result =
+                if model_context_limit.is_some_and(|limit| config.context_size > limit) {
+                    Err(format!(
+                        "CONTEXT_LIMIT:{}",
+                        model_context_limit.unwrap_or_default()
+                    ))
+                } else {
+                    async {
+                        let response = state
+                            .client
+                            .get(format!("http://{HOST}:{}/slots", config.port))
+                            .timeout(Duration::from_secs(5))
+                            .send()
+                            .await
+                            .map_err(|error| error.to_string())?
+                            .error_for_status()
+                            .map_err(|error| error.to_string())?
+                            .json::<serde_json::Value>()
+                            .await
+                            .map_err(|error| error.to_string())?;
+                        verified_slot_size(&response, config.context_size)
+                    }
+                    .await
+                };
             let mut managed = state.server.lock().await;
             if managed.instance_id.as_deref() != Some(&instance_id)
                 || !managed
@@ -614,6 +665,25 @@ async fn start_server(
             {
                 return Err("Server stopped during startup".into());
             }
+            let slot_context = match slot_result {
+                Ok(size) => size,
+                Err(error) => {
+                    if let Some(mut child) = managed.child.take() {
+                        let _ = child.kill().await;
+                        let _ = child.wait().await;
+                    }
+                    disarm_server_watchdog(&mut managed);
+                    managed.instance_id = None;
+                    managed.status.phase = ServerPhase::Error;
+                    managed.status.detail = Some(if error.starts_with("CONTEXT_LIMIT:") {
+                        error
+                    } else {
+                        format!("Context verification failed: {error}")
+                    });
+                    emit_status(&app, &managed.status);
+                    return Err(managed.status.detail.clone().unwrap_or_default());
+                }
+            };
             let memory_bytes = managed
                 .child
                 .as_ref()
@@ -627,7 +697,8 @@ async fn start_server(
                     .file_name()
                     .and_then(|value| value.to_str())
                     .map(ToOwned::to_owned),
-                context_size: Some(config.context_size),
+                context_size: Some(slot_context),
+                model_context_limit,
                 memory_bytes,
                 backend: Some("llama.cpp · Metal · optimized for Apple Silicon".into()),
             };
@@ -655,6 +726,7 @@ async fn start_server(
             .and_then(|value| value.to_str())
             .map(ToOwned::to_owned),
         context_size: Some(config.context_size),
+        model_context_limit: None,
         memory_bytes: None,
         backend: Some("llama.cpp · Metal · optimized for Apple Silicon".into()),
     };
@@ -682,6 +754,7 @@ async fn stop_server(app: AppHandle, state: State<'_, AppState>) -> Result<Serve
         detail: None,
         model_name: None,
         context_size: None,
+        model_context_limit: None,
         memory_bytes: None,
         backend: None,
     };
@@ -1134,6 +1207,21 @@ fn terminate_server_on_exit(state: &AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_the_actual_single_slot_context() {
+        assert_eq!(
+            verified_slot_size(&json!([{"n_ctx": 4096}]), 4096),
+            Ok(4096)
+        );
+        assert_eq!(
+            verified_slot_size(&json!([{"n_ctx": 8192}]), 8000),
+            Ok(8192)
+        );
+        assert!(verified_slot_size(&json!([{"n_ctx": 2048}]), 4096).is_err());
+        assert!(verified_slot_size(&json!([{"n_ctx": 4096}, {"n_ctx": 4096}]), 4096).is_err());
+        assert!(verified_slot_size(&json!({}), 4096).is_err());
+    }
 
     #[test]
     fn occupied_port_is_reported_without_touching_the_listener() {

@@ -75,6 +75,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('rendered model management', () => {
+  it('keeps context sizes per model when switching from chat', async () => {
+    await ready();
+    const settingsPanel = document.querySelector('.chat-context-settings')!;
+    await user.click(settingsPanel.querySelector("summary")!);
+    await user.selectOptions(within(settingsPanel as HTMLElement).getByRole('combobox'), '16384');
+    await user.click(within(settingsPanel as HTMLElement).getByRole('button', { name: 'Сохранить' }));
+    await user.click(document.querySelector('.model-picker')!);
+    await user.click(screen.getByRole('button', { name: /Model B/ }));
+    await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('start_server', {
+      config: expect.objectContaining({ modelPath: models[1].installedPath, contextSize: 4096 }),
+    }));
+    await user.click(document.querySelector('.model-picker')!);
+    await user.click(screen.getByRole('button', { name: /Model A/ }));
+    await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('start_server', {
+      config: expect.objectContaining({ modelPath: models[0].installedPath, contextSize: 16384 }),
+    }));
+  });
   it('reviews a different engine without running it', async () => {
     await ready(); await openModels();
     vi.mocked(open).mockResolvedValueOnce('/test/other/llama-server');

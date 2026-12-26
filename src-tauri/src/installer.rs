@@ -773,10 +773,7 @@ mod tests {
     }
 
     fn removal_fixture() -> PathBuf {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
+        let unique = crate::new_instance_id().unwrap();
         std::env::temp_dir().join(format!(
             "bonsai-remove-test-{}-{unique}",
             std::process::id()

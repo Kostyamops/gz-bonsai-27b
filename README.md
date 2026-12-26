@@ -15,7 +15,7 @@ Bonsai Local — форк [GZ Bonsai 27B](https://github.com/globa-me/gz-bonsai-
 
 [Скачать GZ Bonsai 27B 0.6.6 для Apple Silicon](https://github.com/globa-me/gz-bonsai-27b/releases/download/v0.6.6/GZ-Bonsai-27B-0.6.6-arm64-G2.dmg) — DMG с подписью Developer ID Application от G2 и нотарификацией Apple (перевыпуск 2 октября 2026). Перетащите приложение в папку Applications и работайте на здоровье :-).
 
-Изоляция данных описана в [B01](docs/b01-fork-isolation.md), подключение локальной 4B — в [B02](docs/b02-external-bonsai-4b.md). Для сборки форка см. [разработку](docs/development.md). Ссылка выше ведёт на оригинальный релиз.
+Изоляция данных описана в [B01](docs/b01-fork-isolation.md), подключение локальной 4B — в [B02](docs/b02-external-bonsai-4b.md), настройки окна — в [B03](docs/b03-model-context.md). Для сборки форка см. [разработку](docs/development.md). Ссылка выше ведёт на оригинальный релиз.
 
 Совместимый runtime уже находится внутри приложения. Откройте «Модели», скачайте выбранный вариант и запустите локальный чат.
 
