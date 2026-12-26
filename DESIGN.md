@@ -107,6 +107,8 @@ components:
     size: "30px"
 ---
 
+> В dev-design ниже описан исходный интерфейс. Целевой вид задают [новые правила](docs/design/rules.md) и [реестр компонентов](docs/design/components.md). [Порядок работ](docs/design/README.md).
+
 # Design System: GZ Bonsai 27B
 
 ## Overview
