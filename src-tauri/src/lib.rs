@@ -1,3 +1,4 @@
+mod mcp_bindings;
 pub mod mcp_client;
 mod mcp_http;
 mod mcp_profiles;
@@ -1233,6 +1234,10 @@ pub fn run() {
             external::save_external_profile,
             external::remove_external_profile,
             external::external_engine_version,
+            mcp_bindings::calendar_binding,
+            mcp_bindings::calendar_list,
+            mcp_bindings::calendar_save,
+            mcp_bindings::calendar_read,
             mcp_http::mcp_cancel_login,
             mcp_profiles::mcp_add_http,
             mcp_profiles::mcp_login,

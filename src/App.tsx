@@ -20,7 +20,7 @@ import { externalChatModel, type ExternalProfile } from "./externalProfiles";
 import { ExternalProfilesPanel } from "./ExternalProfilesPanel";
 import { ItmoPanel } from "./ItmoPanel";
 import { Integrations } from "./Integrations";
-import { ToolLauncher, type ToolRun } from "./ToolLauncher";
+import { ToolLauncher, type ToolRun, type Period } from "./ToolLauncher";
 import { ToolCardView } from "./ToolCardView";
 import { cardExcerpt, type ToolCard } from "./toolCards";
 import { ContextSettings } from "./ContextSettings";
@@ -932,6 +932,18 @@ export default function App() {
       toolRuns.current.delete(id);
     }
   }
+  async function runCalendar(period: Period) {
+    const chatId = latestActiveChatId.current;
+    if (!chatId || !historyLoaded) return;
+    const id = crypto.randomUUID();
+    const card: ToolCard = { version: 1, id, serverId: "", kind: "calendar", title: "Google Calendar", items: [], fetchedAt: "", state: "loading" };
+    setChats((current) => current.map((chat) => chat.id !== chatId ? chat : { ...chat, updatedAt: Date.now(),
+      messages: [...chat.messages, { id, role: "assistant", content: "", toolCard: card }] }));
+    try {
+      const result = await invoke<ToolCard>("calendar_read", { period, requestId: id });
+      updateToolCard(chatId, id, { ...result, state: result.items.length ? "ready" : "empty" });
+    } catch { updateToolCard(chatId, id, { state: "error" }); }
+  }
   function cancelTool(chatId: string, id: string) {
     updateToolCard(chatId, id, { state: "cancelled" });
     toolRuns.current.delete(id);
@@ -1441,7 +1453,7 @@ export default function App() {
             <div className="composer">
               <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
               <div className="composer-actions">
-                {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onSettings={() => setView("integrations")} />}
+                {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onSettings={() => setView("integrations")} />}
                 <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
                 <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>
                 <button className={`tool-button search-toggle ${webSearchEnabled ? "active" : ""}`} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} aria-pressed={webSearchEnabled} aria-label={t("webSearch")} title={t("webSearch")}><GlobeIcon /></button>

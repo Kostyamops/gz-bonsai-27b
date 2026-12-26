@@ -3,14 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Locale } from "./i18n";
 import type { Tool } from "./Integrations";
 interface Profile { id: string; name: string; enabled: boolean; readTools: string[] }
+export type Period = "today" | "tomorrow" | "week";
 export interface ToolRun { profile: string; tool: string; args: Record<string, unknown>; token?: string }
 const labels = {
   ru: { title: "Инструменты", profile: "Источник", tool: "Инструмент", params: "Параметры JSON", run: "Выполнить", review: "Проверить вызов", confirm: "Подтвердить точные параметры", error: "Не удалось подготовить вызов", settings: "Настроить интеграции", none: "Нет включённых профилей" },
   en: { title: "Tools", profile: "Source", tool: "Tool", params: "Arguments JSON", run: "Run", review: "Review call", confirm: "Confirm these arguments", error: "Could not prepare the call", settings: "Configure integrations", none: "No enabled profiles" },
 } as const;
 interface Field { type?: string; enum?: unknown[]; description?: string }
-export function ToolLauncher({ locale, onRun, onSettings }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void }) {
+export function ToolLauncher({ locale, onRun, onSettings, onCalendar }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void; onCalendar: (period: Period) => void }) {
   const t = labels[locale];
+  const [calendar, setCalendar] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profile, setProfile] = useState("");
   const [tools, setTools] = useState<Tool[]>([]);
@@ -27,6 +29,7 @@ export function ToolLauncher({ locale, onRun, onSettings }: { locale: Locale; on
   const allowed = profiles.find((p) => p.id === profile)?.readTools.includes(tool);
   async function loadProfiles(open: boolean) {
     if (!open) return;
+    void invoke("calendar_binding").then((value) => setCalendar(Boolean(value))).catch(() => undefined);
     try { setProfiles((await invoke<Profile[]>("mcp_profiles")).filter((p) => p.enabled)); }
     catch { setError(t.error); }
   }
@@ -75,6 +78,8 @@ export function ToolLauncher({ locale, onRun, onSettings }: { locale: Locale; on
     <summary aria-label={t.title} title={t.title}>⌘</summary>
     <div className="tool-launcher-panel">
       <strong>{t.title}</strong>
+      {calendar && <div className="tool-card-actions">{(["today", "tomorrow", "week"] as const).map((period, i) =>
+        <button key={period} onClick={() => onCalendar(period)}>Calendar · {(locale === "ru" ? ["сегодня", "завтра", "неделя"] : ["today", "tomorrow", "week"])[i]}</button>)}</div>}
       {!profiles.length && <p>{t.none}</p>}
       <label>{t.profile}<select value={profile} disabled={busy} onChange={(e) => void chooseProfile(e.target.value)}>
         <option value="">—</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

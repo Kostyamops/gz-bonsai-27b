@@ -19,9 +19,9 @@ const labels = {
     ids: "Calendars", save: "Save mapping", none: "Not selected", hint: "Select tools and calendars from the connected profile." },
 } as const;
 
-export function CalendarSettings({ locale, tools, calendars, initial, onConnect, onSave }: {
+export function CalendarSettings({ locale, tools, calendars, initial, onConnect, onSave, onLoadCalendars }: {
   locale: Locale; tools: DiscoveredTool[]; calendars: { id: string; title: string }[]; initial?: CalendarBinding;
-  onConnect: (url: string) => void; onSave: (binding: CalendarBinding) => void;
+  onConnect: (url: string) => void; onSave: (binding: CalendarBinding) => void; onLoadCalendars?: (tool: string) => void;
 }) {
   const t = labels[locale];
   const [binding, setBinding] = useState<CalendarBinding>(initial ?? {
@@ -40,6 +40,7 @@ export function CalendarSettings({ locale, tools, calendars, initial, onConnect,
   return <section className="calendar-settings">
     <strong>{t.title}</strong><p>{t.hint}</p><button onClick={() => onConnect(calendarMcpUrl)}>{t.connect}</button>
     {select(t.calendarsTool, binding.calendarsTool, tools.map((tool) => tool.name), (calendarsTool) => update({ calendarsTool }))}
+    {onLoadCalendars && <button disabled={!binding.calendarsTool} onClick={() => onLoadCalendars(binding.calendarsTool)}>{t.ids} ↻</button>}
     {select(t.eventsTool, binding.eventsTool, tools.map((tool) => tool.name), (eventsTool) => update({ eventsTool, calendarField: "", startField: "", endField: "", zoneField: null, cursorField: null, expandField: null }))}
     {(["calendarField", "startField", "endField", "zoneField", "cursorField", "expandField"] as const).map((field) =>
       <div key={field}>{select(t[field], binding[field], properties(binding.eventsTool), (value) => update({ [field]: value || null }))}</div>)}

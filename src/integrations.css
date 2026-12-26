@@ -15,3 +15,4 @@
 .tool-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tool-card button, .tool-launcher-panel button { border: 1px solid var(--tone-23); border-radius: 7px; padding: 6px 9px; background: var(--surface-white); color: inherit; }
 .composer .tool-launcher-panel button { width: auto; height: auto; color: inherit; border: 1px solid var(--tone-23); background: var(--surface-white); }
+.provider-settings, .calendar-settings, .notion-settings { display: grid; gap: 8px; padding: 12px; margin: 12px 0; border: 1px solid var(--tone-23); border-radius: 12px; }

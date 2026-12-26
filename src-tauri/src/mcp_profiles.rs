@@ -207,7 +207,7 @@ pub fn mcp_remove(app: AppHandle, id: String) -> Result<Vec<ServerProfile>, Stri
     write(&app, &profiles)?;
     Ok(profiles)
 }
-async fn execute_internal(
+pub(crate) async fn execute_internal(
     app: &AppHandle,
     id: &str,
     call: Option<(&str, Value)>,

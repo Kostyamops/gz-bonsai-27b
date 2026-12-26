@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { Locale } from "./i18n";
+import { ProviderSettings } from "./ProviderSettings";
 import "./integrations.css";
 
 interface Profile { id: string; name: string; command: string; args: string[]; envNames: string[]; enabled: boolean; readTools: string[]; url?: string | null }
@@ -132,6 +133,10 @@ export function Integrations({ locale, available }: { locale: Locale; available:
       </div>}
     </div>
     {message && <p role="status">{message}</p>}
+    <ProviderSettings locale={locale} profiles={profiles} onConnect={(address) => {
+      setMode("remote"); setUrl(address); setName(address.includes("notion") ? "Notion" : "Google Calendar");
+      setConsent(false); setPreview(null); window.scrollTo(0, 0);
+    }} />
     {profiles.map((p) => <article className="integration-profile" key={p.id}>
       <strong>{p.name}</strong>
       {p.url && <><small>{p.url}</small>
