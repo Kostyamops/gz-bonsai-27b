@@ -27,7 +27,8 @@ import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
-import { Button, IconButton, ConfirmDialog, EmptyState } from "./ui";
+import { Button, IconButton, ConfirmDialog, EmptyState, TextField } from "./ui";
+import { ChatHistoryRow, historyDay } from "./sidebar/ChatHistoryRow";
 import { ShellNavigation } from "./layout/ShellNavigation";
 import { ModelPicker } from "./chat/ModelPicker";
 import { ChatHeader } from "./chat/ChatHeader";
@@ -1207,6 +1208,12 @@ export default function App() {
       const kept = current.filter((item) => item.id !== chat.id);
       return !kept.length && replacement ? [replacement] : kept;
     });
+    requestAnimationFrame(() => {
+      const history = document.querySelector(".chat-history");
+      const target = history?.querySelector<HTMLElement>('[aria-current="page"]')
+        ?? history?.querySelector<HTMLElement>('input[type="search"]');
+      target?.focus();
+    });
   }
 
   async function stopGeneration() {
@@ -1418,7 +1425,7 @@ export default function App() {
   function renderChatRow(chat: ChatSession) {
     return editingChatId === chat.id
             ? <form className="chat-title-form" key={chat.id} onSubmit={(event) => { event.preventDefault(); commitChatRename(); }}>
-              <input
+              <TextField
                 className="chat-title-input"
                 value={editingChatTitle}
                 maxLength={80}
@@ -1432,20 +1439,15 @@ export default function App() {
                   }
                 }}
               />
-              <button type="submit" aria-label={t("save")}>✓</button>
-              <button type="button" aria-label={t("cancel")} onClick={() => { setEditingChatId(null); setEditingChatTitle(""); }}>×</button>
+              <Button type="submit" aria-label={t("save")}>✓</Button>
+              <Button type="button" aria-label={t("cancel")} onClick={() => { setEditingChatId(null); setEditingChatTitle(""); }}>×</Button>
             </form>
-            : <div className="chat-history-row" key={chat.id}>
-              <button className={view === "chat" && activeChatId === chat.id ? "active" : ""} title={chat.title} onClick={() => selectChat(chat.id)}>{chat.title}</button>
-              <div className="chat-actions">
-                <button aria-label={`${t("renameChat")}: ${chat.title}`} title={t("renameChat")} onClick={() => startRenamingChat(chat)}>✎</button>
-                <button aria-label={`${t("deleteChat")}: ${chat.title}`} title={t("deleteChat")} onClick={() => setPendingConfirmation({ title: t("confirmDeleteChat"), description: `${t("confirmDeleteChat")} “${chat.title}”?`, onConfirm: () => deleteChat(chat) })} disabled={Boolean((activeRequest && activeRequestChatId.current === chat.id) || (ragBusy && ragBusyChatId === chat.id))}>×</button>
-              </div>
-              {folders.length > 0 && <select className="chat-move" aria-label={t("moveChat")} value={chat.folderId ?? ""} onChange={(event) => {
-                const folderId = event.target.value || null;
-                setChats((current) => current.map((item) => item.id === chat.id ? { ...item, folderId } : item));
-              }}><option value="">{t("noFolder")}</option>{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select>}
-            </div>;
+            : <ChatHistoryRow key={chat.id} chat={chat} locale={locale} folders={folders}
+              active={view === "chat" && activeChatId === chat.id}
+              canDelete={!((activeRequest && activeRequestChatId.current === chat.id) || (ragBusy && ragBusyChatId === chat.id))}
+              onSelect={() => selectChat(chat.id)} onRename={() => startRenamingChat(chat)}
+              onMove={(folderId) => setChats(current => current.map(item => item.id === chat.id ? { ...item, folderId } : item))}
+              onDelete={() => setPendingConfirmation({ title: t("confirmDeleteChat"), description: `${t("confirmDeleteChat")} “${chat.title}”?`, onConfirm: () => deleteChat(chat) })} />;
   }
 
   function saveFolder() {
@@ -1465,11 +1467,11 @@ export default function App() {
         history={<div className="chat-history">
           <small>{t("recentChats")}</small>
           <div className="history-tools">
-            <input type="search" aria-label={t("searchChats")} placeholder={t("searchChats")} value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />
-            <button onClick={() => setFolderEditor({ name: "" })}>{t("newFolder")}</button>
+            <TextField type="search" aria-label={t("searchChats")} placeholder={t("searchChats")} value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />
+            <Button variant="ghost" onClick={() => setFolderEditor({ name: "" })}>{t("newFolder")}</Button>
             {folderEditor && <form onSubmit={(event) => { event.preventDefault(); saveFolder(); }}>
-              <input autoFocus aria-label={t("folderName")} value={folderEditor.name} maxLength={80} onChange={(event) => setFolderEditor({ ...folderEditor, name: event.target.value })} />
-              <button disabled={!folderEditor.name.trim()}>{t("save")}</button><button type="button" onClick={() => setFolderEditor(null)}>{t("cancel")}</button>
+              <TextField autoFocus aria-label={t("folderName")} value={folderEditor.name} maxLength={80} onChange={(event) => setFolderEditor({ ...folderEditor, name: event.target.value })} />
+              <Button disabled={!folderEditor.name.trim()}>{t("save")}</Button><Button type="button" onClick={() => setFolderEditor(null)}>{t("cancel")}</Button>
             </form>}
           </div>
           <div className="history-list">
@@ -1477,19 +1479,24 @@ export default function App() {
               const matches = chats.filter((chat) => chat.folderId === folder.id && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase())).sort((a, b) => b.updatedAt - a.updatedAt);
               if (historySearch.trim() && !matches.length) return null;
               return <section className="history-folder" key={folder.id}>
-                <button aria-expanded={Boolean(historySearch.trim()) || !folder.collapsed} onClick={() => setFolders((current) => current.map((item) => item.id === folder.id ? { ...item, collapsed: !item.collapsed } : item))}>{folder.collapsed && !historySearch.trim() ? "▸" : "▾"} {folder.name}</button>
+                <Button aria-expanded={Boolean(historySearch.trim()) || !folder.collapsed} onClick={() => setFolders((current) => current.map((item) => item.id === folder.id ? { ...item, collapsed: !item.collapsed } : item))}>{folder.collapsed && !historySearch.trim() ? "▸" : "▾"} {folder.name}</Button>
                 <div className="folder-actions">
-                  <button onClick={() => beginNewChat(folder.id)}>{t("navChat")}</button>
-                  <button onClick={() => setFolderEditor({ id: folder.id, name: folder.name })}>{t("renameChat")}</button>
-                  <button onClick={() => setPendingConfirmation({ title: t("deleteFolder"), description: folder.name, onConfirm: () => {
+                  <Button onClick={() => beginNewChat(folder.id)}>{t("navChat")}</Button>
+                  <Button onClick={() => setFolderEditor({ id: folder.id, name: folder.name })}>{t("renameChat")}</Button>
+                  <Button onClick={() => setPendingConfirmation({ title: t("deleteFolder"), description: folder.name, onConfirm: () => {
                     setFolders((current) => current.filter((item) => item.id !== folder.id));
                     setChats((current) => current.map((chat) => chat.folderId === folder.id ? { ...chat, folderId: null } : chat));
-                  } })}>{t("deleteFolder")}</button>
+                  } })}>{t("deleteFolder")}</Button>
                 </div>
                 {(!folder.collapsed || historySearch.trim()) && matches.map(renderChatRow)}
               </section>;
             })}
-            {chats.filter((chat) => !folders.some((folder) => folder.id === chat.folderId) && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase())).sort((a, b) => b.updatedAt - a.updatedAt).map(renderChatRow)}
+            {(["historyToday", "historyYesterday", "historyEarlier"] as const).map(day => {
+              const matches = chats.filter(chat => !folders.some(folder => folder.id === chat.folderId)
+                && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()) && historyDay(chat.updatedAt) === day)
+                .sort((a, b) => b.updatedAt - a.updatedAt);
+              return matches.length ? <section className="history-day" key={day}><h3>{t(day)}</h3>{matches.map(renderChatRow)}</section> : null;
+            })}
           </div>
         </div>}
         footer={<>

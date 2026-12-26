@@ -34,6 +34,10 @@ let user: ReturnType<typeof userEvent.setup>;
 function settings() { return JSON.parse(localStorage.getItem(key) ?? '{}'); }
 function card(name: string) { return screen.getAllByText(name).map(x => x.closest('article')).find(Boolean)!; }
 async function settingsItem(name: string) { await user.click(screen.getByRole('button', { name: /^(Настройки|Settings)$/ })); await user.click(within(screen.getByRole('navigation', { name: /Настройки|Settings/ })).getByRole('button', { name })); }
+async function chatAction(title: string, action: string) {
+  await user.click(screen.getByRole('button', { name: `Действия с чатом: ${title}` }));
+  await user.click(screen.getByRole('menuitem', { name: action }));
+}
 async function openModels() { await settingsItem('Модели'); await screen.findByRole('heading', { name: 'Каталог Bonsai' }); }
 async function ready() { render(<App />); await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith('managed_catalog')); await waitFor(() => expect(ipc.save).toHaveBeenCalled()); }
 async function remove(name: string) { await user.click(within(card(name)).getByRole('button', {name:'Удалить'})); await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); }
@@ -314,11 +318,11 @@ describe('rendered navigation and chat history', () => {
     await ready(); await user.type(screen.getByRole('textbox'),'Test'); await user.click(screen.getByRole('button',{name:'Отправить'}));
     await waitFor(()=>expect(ipc.invoke.mock.calls.some(([cmd])=>cmd==='stream_chat')).toBe(true));
     const requestId=ipc.invoke.mock.calls.find(([cmd])=>cmd==='stream_chat')![1].request.requestId;
-    await user.click(screen.getByRole('button',{name:'Удалить чат: Other'})); await emit('chat-token',{requestId,content:'Arrived during confirmation'});
+    await chatAction('Other', 'Удалить чат'); await emit('chat-token',{requestId,content:'Arrived during confirmation'});
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); expect(screen.getByText('Arrived during confirmation')).toBeTruthy(); expect(screen.queryByRole('button',{name:'Other'})).toBeNull();
   });
   it('cancels chat deletion using an explicit dialog', async () => {
-    await ready(); await user.click(screen.getByRole('button',{name:'Удалить чат: Saved chat'}));
+    await ready(); await chatAction('Saved chat', 'Удалить чат');
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Отменить'})); expect(screen.getByRole('button',{name:'Saved chat'})).toBeTruthy();
   });
   it('requires explicit confirmation for local document deletion and preserves chat history', async () => {
@@ -333,8 +337,8 @@ describe('rendered navigation and chat history', () => {
     await waitFor(()=>expect(ipc.invoke).toHaveBeenCalledWith('remove_rag_document',{request:{documentId:'doc1'}})); expect(screen.getByRole('button',{name:'Saved chat'})).toBeTruthy();
   });
   it('renames and deletes a chat without deleting models', async () => {
-    await ready(); await user.click(screen.getByRole('button',{name:'Переименовать чат: Saved chat'}));
+    await ready(); await chatAction('Saved chat', 'Переименовать чат');
     const input=screen.getByRole('textbox', {name:'Переименовать чат'}) as HTMLInputElement; await user.clear(input); await user.type(input,'Renamed{Enter}');
-    await screen.findByRole('button',{name:'Renamed'}); await user.click(screen.getByRole('button',{name:'Удалить чат: Renamed'})); await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); await waitFor(()=>expect(screen.queryByRole('button',{name:'Renamed'})).toBeNull()); expect(models.every(m=>m.installed)).toBe(true);
+    await screen.findByRole('button',{name:'Renamed'}); await chatAction('Renamed', 'Удалить чат'); await user.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Удалить'})); await waitFor(()=>expect(screen.queryByRole('button',{name:'Renamed'})).toBeNull()); expect(models.every(m=>m.installed)).toBe(true);
   });
 });

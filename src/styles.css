@@ -28,16 +28,11 @@ nav button.active { background: var(--tone-14); color: var(--tone-15); box-shado
 nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
 .chat-history { min-height: 0; margin: 18px 5px 10px; overflow: hidden; }
 .chat-history > small { display: block; margin: 0 6px 6px; color: var(--tone-17); font-size: 10px; font-weight: 650; line-height: 1.35; text-transform: uppercase; letter-spacing: .08em; }
-.chat-history > div { display: grid; gap: 2px; max-height: 238px; overflow-y: auto; }
-.chat-history button { overflow: hidden; border: 0; border-radius: 7px; padding: 7px 8px; background: transparent; color: var(--tone-18); font-size: 10px; text-align: left; }
-.chat-history button:hover, .chat-history button.active { background: var(--tone-19); color: var(--tone-20); }
-.chat-history-row { position: relative; min-width: 0; }
-.chat-history-row > button:first-child { display: block; width: 100%; min-width: 0; color: var(--tone-17); font-size: 13px; font-weight: 500; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
-.chat-history-row > button:first-child.active { color: var(--tone-0); font-weight: 600; }
-.chat-actions { position: absolute; top: 50%; right: 3px; display: flex; border-radius: 7px; background: linear-gradient(90deg, var(--tone-21), var(--tone-22) 18%); opacity: 0; transform: translateY(-50%); transition: opacity .14s ease; }
-.chat-history-row:hover .chat-actions, .chat-history-row:focus-within .chat-actions { opacity: 1; }
-.chat-actions button { display: grid; place-items: center; width: 25px; height: 25px; padding: 0; text-align: center; }
-.chat-actions button:disabled { opacity: .35; cursor: default; }
+.chat-history-row { display: flex; align-items: center; min-width: 0; gap: var(--space-1); }
+.chat-history-row .chat-history-link { flex: 1; min-width: 0; justify-content: flex-start; }
+.chat-history-link .ui-button__content { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.chat-history-row--active .chat-history-link { background: var(--selected); color: var(--text); }
+.history-day h3 { margin: var(--space-3) var(--space-2) var(--space-1); color: var(--muted); font-size: var(--font-caption); font-weight: 500; }
 .chat-title-input { width: 100%; border: 1px solid var(--tone-23); border-radius: 7px; padding: 6px 7px; background: var(--surface-white); color: var(--tone-0); font-size: 13px; font-weight: 500; line-height: 1.35; }
 .chat-title-form { display: grid; grid-template-columns: minmax(0, 1fr) 25px 25px; gap: 2px; align-items: center; }
 .chat-title-form button { display: grid; place-items: center; width: 25px; height: 25px; padding: 0; text-align: center; }
@@ -497,3 +492,6 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .markdown table { border-collapse: collapse; }
 .markdown th, .markdown td { padding: var(--space-2); border: 1px solid var(--line); text-align: left; }
 .message-metrics, .sources, .document-sources { color: var(--muted); font-size: var(--font-caption); line-height: var(--line-caption); }
+.sidebar .chat-history > .history-tools { flex: none; overflow: visible; }
+.sidebar .chat-history > .history-list { flex: 1; overflow-y: auto; overflow-x: hidden; }
+.history-tools .ui-input { width: 100%; }
