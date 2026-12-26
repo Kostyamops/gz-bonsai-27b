@@ -25,6 +25,8 @@ import { ToolCardView } from "./ToolCardView";
 import { cardExcerpt, type ToolCard } from "./toolCards";
 import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
+import { FolderRow } from "./sidebar/FolderRow";
+import { FolderDialog } from "./sidebar/FolderDialog";
 import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
 import { Button, IconButton, Icon, ConfirmDialog, EmptyState, TextField, Section, Notice } from "./ui";
@@ -40,7 +42,7 @@ import { Composer } from "./chat/Composer";
 import { ComposerAttachments } from "./chat/ComposerAttachments";
 import { applyFont, applyTheme, readFont, readTheme } from "./theme";
 import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
-import { SettingsPage as SettingsScreen } from "./settings/SettingsPage";
+import { SettingsPage as SettingsScreen, SettingsNavigation } from "./settings/SettingsPage";
 import { contextFor, MAX_CONTEXT, readContextPreferences, type ContextPreferences } from "./modelContext";
 
 type ServerPhase = "stopped" | "starting" | "ready" | "stopping" | "error";
@@ -230,7 +232,8 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const [historySearch, setHistorySearch] = useState("");
-  const [folderEditor, setFolderEditor] = useState<{ id?: string; name: string } | null>(null);
+  const [searchCollapsed, setSearchCollapsed] = useState<Set<string>>(new Set());
+  const [folderEditor, setFolderEditor] = useState<ChatFolder | "new" | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const latestChats = useRef(chats);
   latestChats.current = chats;
@@ -1453,8 +1456,8 @@ export default function App() {
                   }
                 }}
               />
-              <Button type="submit" aria-label={t("save")}>✓</Button>
-              <Button type="button" aria-label={t("cancel")} onClick={() => { setEditingChatId(null); setEditingChatTitle(""); }}>×</Button>
+              <IconButton type="submit" icon="check" label={t("save")} />
+              <IconButton icon="close" label={t("cancel")} onClick={() => { setEditingChatId(null); setEditingChatTitle(""); }} />
             </form>
             : <ChatHistoryRow key={chat.id} chat={chat} locale={locale} folders={folders}
               active={view === "chat" && activeChatId === chat.id}
@@ -1464,56 +1467,90 @@ export default function App() {
               onDelete={() => setPendingConfirmation({ title: t("confirmDeleteChat"), description: `${t("confirmDeleteChat")} “${chat.title}”?`, onConfirm: () => deleteChat(chat) })} />;
   }
 
-  function saveFolder() {
+  function saveFolder(name: string) {
     if (!folderEditor) return;
-    const name = normalizeChatTitle(folderEditor.name);
-    if (!name) return;
-    if (folderEditor.id) setFolders((current) => current.map((folder) => folder.id === folderEditor.id ? { ...folder, name } : folder));
-    else setFolders((current) => [...current, { id: crypto.randomUUID(), name, collapsed: false, order: current.length ? Math.max(...current.map((folder) => folder.order)) + 1 : 0 }]);
+    if (folderEditor === "new") {
+      const id = crypto.randomUUID();
+      setFolders(current => [...current, { id, name, collapsed: false, order: current.length }]);
+      setSearchOpen(false);
+      setHistorySearch("");
+    } else {
+      setFolders(current => current.map(folder => folder.id === folderEditor.id ? { ...folder, name } : folder));
+    }
     setFolderEditor(null);
   }
 
+  function closeSearch() {
+    setSearchOpen(false);
+    setHistorySearch("");
+    searchTrigger.current?.focus();
+  }
+
+  const searchQuery = historySearch.trim().toLocaleLowerCase();
+  const visibleChats = searchQuery ? chats.filter(chat => chat.title.toLocaleLowerCase().includes(searchQuery)) : chats;
+
   return (
     <main className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      {folderEditor && <FolderDialog locale={locale} initialName={folderEditor === "new" ? undefined : folderEditor.name}
+        onSave={saveFolder} onClose={() => setFolderEditor(null)} />}
       <Sidebar collapsed={sidebarCollapsed}
         header={<div className="brand"><BrandMark className="shell-brand-mark" /><span>{t("appName")}</span><IconButton ref={sidebarHideButton} icon="panel" label={t("hideSidebar")} onClick={() => toggleSidebar(true)} /></div>}
-        newChat={<><NavButton icon="chat" label={t("navChat")} active={false} onClick={() => beginNewChat()} />
-          <IconButton ref={searchTrigger} icon="search" label={t("searchChats")} aria-expanded={searchOpen}
-            onClick={() => { setSearchOpen(!searchOpen); setHistorySearch(""); }} /></>}
+        newChat={<>
+          {searchOpen ? <div className="sidebar-search">
+            <Icon name="search" size={16} />
+            <TextField autoFocus type="search" aria-label={t("searchChats")} placeholder={t("searchChats")}
+              value={historySearch} onChange={event => { setHistorySearch(event.target.value); setSearchCollapsed(new Set()); }}
+              onKeyDown={event => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  closeSearch();
+                }
+              }} />
+          </div> : <Button leadingIcon="plus" onClick={() => beginNewChat()}>{t("navChat")}</Button>}
+          <IconButton ref={searchTrigger} variant="secondary" icon={searchOpen ? "close" : "search"}
+            label={t(searchOpen ? "closeSearch" : "searchChats")} aria-expanded={searchOpen}
+            onClick={searchOpen ? closeSearch : () => setSearchOpen(true)} />
+        </>}
         history={<div className="chat-history">
-
-          <div className="history-tools">
-            {searchOpen && <TextField autoFocus type="search" onKeyDown={event => {
-              if (event.key === "Escape") { setSearchOpen(false); setHistorySearch(""); searchTrigger.current?.focus(); }
-            }} aria-label={t("searchChats")} placeholder={t("searchChats")} value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} />}
-            <Button variant="ghost" leadingIcon="folder" onClick={() => setFolderEditor({ name: "" })}>{t("newFolder")}</Button>
-            {folderEditor && <form onSubmit={(event) => { event.preventDefault(); saveFolder(); }}>
-              <TextField autoFocus aria-label={t("folderName")} value={folderEditor.name} maxLength={80} onChange={(event) => setFolderEditor({ ...folderEditor, name: event.target.value })} />
-              <Button type="submit" disabled={!folderEditor.name.trim()}>{t("save")}</Button><Button type="button" onClick={() => setFolderEditor(null)}>{t("cancel")}</Button>
-            </form>}
-          </div>
+          <Button variant="ghost" leadingIcon="folder" onClick={() => setFolderEditor("new")}>{t("newFolder")}</Button>
+          {view === "settings" ? <SettingsNavigation locale={locale} onNavigate={navigateSettings} /> :
           <ShellNavigation current={view} labels={{ chat: t("openChat"), models: t("navModels"), integrations: t("integrations") }}
-            onNavigate={(page) => page === "chat" ? setView("chat") : navigateSettings(page)} />
+            onNavigate={(page) => page === "chat" ? setView("chat") : navigateSettings(page)} />}
           <div className="history-list" aria-label={t("recentChats")}>
-            {folders.map((folder) => {
-              const matches = chats.filter((chat) => chat.folderId === folder.id && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase())).sort((a, b) => b.updatedAt - a.updatedAt);
-              if (historySearch.trim() && !matches.length) return null;
+            {searchQuery && !visibleChats.length && <p className="history-empty" role="status">{t("noChatMatches")}</p>}
+            {folders.map(folder => {
+              const matches = visibleChats.filter(chat => chat.folderId === folder.id).sort((a, b) => b.updatedAt - a.updatedAt);
+              if (searchQuery && !matches.length) return null;
+              const expanded = searchQuery ? !searchCollapsed.has(folder.id) : !folder.collapsed;
               return <section className="history-folder" key={folder.id}>
-                <Button aria-expanded={Boolean(historySearch.trim()) || !folder.collapsed} onClick={() => setFolders((current) => current.map((item) => item.id === folder.id ? { ...item, collapsed: !item.collapsed } : item))}>{folder.collapsed && !historySearch.trim() ? "▸" : "▾"} {folder.name}</Button>
-                <div className="folder-actions">
-                  <Button onClick={() => beginNewChat(folder.id)}>{t("navChat")}</Button>
-                  <Button onClick={() => setFolderEditor({ id: folder.id, name: folder.name })}>{t("renameChat")}</Button>
-                  <Button onClick={() => setPendingConfirmation({ title: t("deleteFolder"), description: folder.name, onConfirm: () => {
-                    setFolders((current) => current.filter((item) => item.id !== folder.id));
-                    setChats((current) => current.map((chat) => chat.folderId === folder.id ? { ...chat, folderId: null } : chat));
-                  } })}>{t("deleteFolder")}</Button>
-                </div>
-                {(!folder.collapsed || historySearch.trim()) && matches.map(renderChatRow)}
+                <FolderRow name={folder.name} locale={locale} expanded={expanded}
+                  onToggle={() => {
+                    if (searchQuery) {
+                      const next = new Set(searchCollapsed);
+                      if (expanded) next.add(folder.id);
+                      else next.delete(folder.id);
+                      setSearchCollapsed(next);
+                      return;
+                    }
+                    setFolders(current => current.map(item => item.id === folder.id ? { ...item, collapsed: expanded } : item));
+                  }}
+                  onCreate={() => {
+                    setSearchOpen(false);
+                    setHistorySearch("");
+                    setFolders(current => current.map(item => item.id === folder.id ? { ...item, collapsed: false } : item));
+                    beginNewChat(folder.id);
+                  }}
+                  onRename={() => setFolderEditor(folder)}
+                  onDelete={() => setPendingConfirmation({ title: t("deleteFolder"), description: folder.name, onConfirm: () => {
+                    setFolders(current => current.filter(item => item.id !== folder.id));
+                    setChats(current => current.map(chat => chat.folderId === folder.id ? { ...chat, folderId: null } : chat));
+                  } })} />
+                {expanded && matches.map(renderChatRow)}
               </section>;
             })}
             {(["historyToday", "historyYesterday", "historyEarlier"] as const).map(day => {
-              const matches = chats.filter(chat => !folders.some(folder => folder.id === chat.folderId)
-                && chat.title.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()) && historyDay(chat.updatedAt) === day)
+              const matches = visibleChats.filter(chat => !folders.some(folder => folder.id === chat.folderId)
+                && historyDay(chat.updatedAt) === day)
                 .sort((a, b) => b.updatedAt - a.updatedAt);
               return matches.length ? <section className="history-day" key={day}><h3>{t(day)}</h3>{matches.map(renderChatRow)}</section> : null;
             })}
@@ -1527,7 +1564,7 @@ export default function App() {
       <section className={`main-pane ${isDraggingFiles ? "drop-active" : ""}`}>
         {sidebarCollapsed && <div className="collapsed-controls"><IconButton ref={sidebarShowButton} icon="panel" label={t("showSidebar")} onClick={() => toggleSidebar(false)} /><SettingsMenu compact theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} /></div>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
-        {view === "settings" && <SettingsScreen font={font} onFont={setFont} locale={locale} theme={theme} onLocale={setLocale} onTheme={setTheme} navigate={setView} />}
+        {view === "settings" && <SettingsScreen compact={sidebarCollapsed} font={font} onFont={setFont} locale={locale} theme={theme} onLocale={setLocale} onTheme={setTheme} navigate={setView} />}
         {view === "chat" && <div className="chat-view">
           <ChatHeader title={activeChat?.title ?? t("untitledChat")}>
             {chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}
@@ -1726,10 +1763,6 @@ function ExternalLink({ href, children, ariaLabel }: { href: string; children: R
 }
 function FileIcon() { return <Icon name="file" size={16} />; }
 function ExternalIcon() { return <Icon name="external" size={16} />; }
-function NavButton({ icon, label, active, onClick }: { icon: string; label: string; active: boolean; onClick: () => void }) {
-  return <Button variant="ghost" leadingIcon={icon === "chat" ? "plus" : "models"} aria-current={active ? "page" : undefined} onClick={onClick}>{label}</Button>;
-}
-
 function ModelLineage({ model, locale, showBase = true }: { model: CatalogModel; locale: Locale; showBase?: boolean }) {
   return <div className="model-lineage">
     {showBase && <span>{translate(locale, "basedOn")}: {model.baseModelName}</span>}

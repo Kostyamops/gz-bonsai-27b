@@ -57,7 +57,10 @@
   --space-6: 24px;
   --space-8: 32px;
   --radius-row: 6px;
-  --radius-control: 8px;
+  --radius-control: 12px;
+  --control-fill: color-mix(in srgb, var(--text) 9%, transparent);
+  --control-hover: color-mix(in srgb, var(--text) 14%, transparent);
+  --input-edge: color-mix(in srgb, var(--text) 18%, transparent);
   --radius-menu: 12px;
   --radius-dialog: 18px;
   --font-body: 15px;

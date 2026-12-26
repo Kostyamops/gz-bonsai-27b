@@ -1,4 +1,6 @@
 export const iconPaths = {
+  arrowLeft: "M20 12H4m7-7-7 7 7 7",
+  appearance: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 3v18 M15 5v14 M18 7v10",
   panel: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 3v18",
   paperclip: "M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8",
   plus: "M12 5v14 M5 12h14",
@@ -14,8 +16,8 @@ export const iconPaths = {
   chevronDown: "m6 9 6 6 6-6",
   chevronRight: "m9 6 6 6-6 6",
   external: "M13 5h6v6 M19 5l-9 9 M10 5H5v14h14v-5",
-  search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6",
-  more: "M5 12h.01 M12 12h.01 M19 12h.01",
+  search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Z M16 16l5 5",
+  more: "M5 11.5v1 M12 11.5v1 M19 11.5v1",
   close: "M6 6l12 12 M18 6 6 18",
   check: "m4 12 5 5L20 6",
   edit: "m4 16 12-12 4 4L8 20H4z M13 7l4 4",

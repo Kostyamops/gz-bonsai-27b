@@ -16,13 +16,14 @@
 }
 .ui-button__content { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-width: 0; }
 .ui-button--primary { background: var(--action); color: var(--on-action); }
-.ui-button--secondary { background: var(--raised); color: var(--text); border-color: var(--control-border); }
+.ui-button--secondary { background: var(--control-fill); color: var(--text); }
 .ui-button--ghost { background: transparent; color: var(--text); }
 .ui-button--danger { background: transparent; color: var(--danger); }
 .ui-button--primary:hover:not(:disabled) { background: var(--action); filter: brightness(.92); }
-.ui-button--secondary:hover:not(:disabled), .ui-button--ghost:hover:not(:disabled), .ui-button--danger:hover:not(:disabled) { background: var(--hover); }
+.ui-button--secondary:hover:not(:disabled) { background: var(--control-hover); }
+.ui-button--ghost:hover:not(:disabled), .ui-button--danger:hover:not(:disabled) { background: var(--hover); }
 .ui-button:active:not(:disabled) { background: var(--selected); color: var(--text); }
-.ui-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ui-button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .ui-button:disabled { opacity: .6; cursor: default; }
 .ui-button[aria-busy="true"] { opacity: 1; }
 .ui-button[aria-busy="true"] .ui-button__content { opacity: 0; }

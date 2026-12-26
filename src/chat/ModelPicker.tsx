@@ -21,8 +21,7 @@ export function ModelPicker<T extends PickerModel>({ locale, name, phaseLabel, p
       <Status tone={tone} label={<span>{phaseLabel}</span>} /><span className="model-picker__name">{name}</span>
       <Icon name="chevronDown" size={16} /></Button>}>
     <div className="chat-model-panel">
-      <strong>{t("installedModels")}</strong>
-      <Status tone={tone} label={phaseLabel} />
+      <header><strong>{t("installedModels")}</strong><Status tone={tone} label={phaseLabel} /></header>
       {models.length ? models.map(model => <Row key={model.id} title={model.name}
         detail={`${model.baseModelName} · ${formatSize(model.sizeBytes)} · ${model.contextSize / 1024}K`}
         meta={lineage(model)} actions={<>
@@ -34,7 +33,7 @@ export function ModelPicker<T extends PickerModel>({ locale, name, phaseLabel, p
       <div className="chat-model-actions">
         {phase === "ready" && <Button disabled={locked} onClick={() => close(onStop)}>{t("stopModel")}</Button>}
         {onStart && phase !== "ready" && <Button disabled={locked} onClick={() => close(onStart)}>{t("start")}</Button>}
-        <Button onClick={() => close(onCatalog)}>{t("manageModels")}</Button>
+        <Button leadingIcon="models" onClick={() => close(onCatalog)}>{t("manageModels")}</Button>
       </div>
     </div>
   </Popover>;

@@ -317,10 +317,10 @@ describe('rendered navigation and chat history', () => {
   });
 
   it('switches RU/EN, hides/restores sidebar and navigates all pages', async () => {
-    await ready(); await user.click(screen.getByRole('button',{name:'Настройки'})); await user.selectOptions(screen.getByRole('combobox',{name:'Язык'}),'en'); await settingsItem('Models'); await screen.findByRole('heading',{name:'Models on this Mac'});
+    await ready(); await user.click(screen.getByRole('button',{name:'Настройки'})); await user.click(screen.getByRole('button',{name:'English'})); await settingsItem('Models'); await screen.findByRole('heading',{name:'Models on this Mac'});
     await user.click(screen.getByRole('button',{name:'Hide sidebar'})); expect(document.querySelector('.app-shell')?.classList.contains('sidebar-collapsed')).toBe(true);
     await user.click(screen.getByRole('button',{name:'Show sidebar'})); await settingsItem('Diagnostics'); await screen.findByRole('heading',{name:'Diagnostics'});
-    await settingsItem('About'); expect(document.querySelector('.about-page')).toBeTruthy(); await user.click(screen.getByRole('button',{name:'Settings'})); await user.selectOptions(screen.getByRole('combobox',{name:'Language'}),'ru'); expect(document.documentElement.lang).toBe('ru');
+    await settingsItem('About'); expect(document.querySelector('.about-page')).toBeTruthy(); await user.click(screen.getByRole('button',{name:'Settings'})); await user.click(screen.getByRole('button',{name:'Русский'})); expect(document.documentElement.lang).toBe('ru');
   });
   it('preserves streamed tokens arriving while another chat deletion is being confirmed', async () => {
     phase='ready'; streamWait=new Promise(()=>{});
@@ -360,6 +360,7 @@ describe('04A shell and input', () => {
     await user.click(search);
     await user.type(screen.getByRole('searchbox'), 'missing');
     expect(screen.queryByRole('button',{name:'Saved chat'})).toBeNull();
+    expect(screen.getByText('Чаты не найдены')).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(document.activeElement).toBe(search);
     expect(screen.getByRole('button',{name:'Saved chat'})).toBeTruthy();
@@ -368,6 +369,29 @@ describe('04A shell and input', () => {
     expect(document.activeElement).toBe(document.querySelector('.collapsed-controls button'));
     await user.keyboard('{Enter}');
     expect(document.activeElement).toBe(document.querySelector('.brand button'));
+  });
+
+  it('validates new folders and returns focus to the folder menu after rename', async () => {
+    await ready();
+    const create = screen.getByRole('button', {name:'Новая папка'});
+    await user.click(create);
+    const dialog = within(screen.getByRole('dialog',{name:'Новая папка'}));
+    const input = dialog.getByRole('textbox',{name:'Название папки'});
+    await user.type(input, '   ');
+    expect(dialog.getByRole('button',{name:'Создать'}).hasAttribute('disabled')).toBe(true);
+    await user.type(input, 'Travel{Enter}');
+    const actions = screen.getByRole('button',{name:'Действия с папкой: Travel'});
+    await user.click(actions);
+    await user.click(screen.getByRole('menuitem',{name:'Переименовать папку'}));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(actions);
+    await user.click(actions);
+    await user.click(screen.getByRole('menuitem',{name:'Переименовать папку'}));
+    const rename = screen.getByRole('textbox',{name:'Название папки'});
+    await user.clear(rename);
+    await user.type(rename, 'Trips{Enter}');
+    expect(screen.getByRole('button',{name:'Действия с папкой: Trips'})).toBe(document.activeElement);
   });
 
   it('moves a chat into a folder and back and cancels rename', async () => {
