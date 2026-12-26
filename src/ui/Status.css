@@ -1,0 +1,13 @@
+.ui-status { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-caption); line-height: var(--line-caption); color: var(--secondary); }
+.ui-status i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.ui-status--success, .ui-notice--success { color: var(--success); }
+.ui-status--pending, .ui-notice--warning { color: var(--warning); }
+.ui-status--error, .ui-notice--error { color: var(--danger); }
+.ui-notice { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); flex-wrap: wrap; }
+.ui-notice > svg { flex: none; }
+.ui-notice__body { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.ui-progress { height: 6px; overflow: hidden; border-radius: 999px; background: var(--selected); }
+.ui-progress > span { display: block; height: 100%; background: var(--action); border-radius: inherit; }
+.ui-progress--indeterminate > span { width: 35%; animation: ui-progress-slide 1.2s ease-in-out infinite alternate; }
+@keyframes ui-progress-slide { to { transform: translateX(185%); } }
+@media (prefers-reduced-motion: reduce) { .ui-progress--indeterminate > span { animation: none; } }
