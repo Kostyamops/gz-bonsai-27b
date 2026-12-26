@@ -27,9 +27,11 @@ import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
-import { Button, IconButton, ConfirmDialog, EmptyState, TextField, Section } from "./ui";
+import { Button, IconButton, ConfirmDialog, EmptyState, TextField, Section, Notice } from "./ui";
 import { ChatHistoryRow, historyDay } from "./sidebar/ChatHistoryRow";
 import { ModelRow } from "./models/ModelRow";
+import { EndpointSettings } from "./settings/EndpointSettings";
+import { PrivacySettings } from "./settings/PrivacySettings";
 import { ShellNavigation } from "./layout/ShellNavigation";
 import { ModelPicker } from "./chat/ModelPicker";
 import { ChatHeader } from "./chat/ChatHeader";
@@ -265,6 +267,7 @@ export default function App() {
   const activeRequestChatId = useRef<string | null>(null);
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [reportCopied, setReportCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   const [endpointCopied, setEndpointCopied] = useState(false);
   const [view, setView] = useState<View>("chat");
   const [theme, setTheme] = useState(readTheme);
@@ -592,9 +595,11 @@ export default function App() {
       "Recent runtime log:",
       ...logs.slice(-80),
     ].join("\n");
-    await navigator.clipboard.writeText(safeReport);
-    setReportCopied(true);
-    window.setTimeout(() => setReportCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(safeReport);
+      setCopyError(false); setReportCopied(true);
+      window.setTimeout(() => setReportCopied(false), 1800);
+    } catch { setCopyError(true); }
   }
 
   async function saveSearchApiKey() {
@@ -637,9 +642,11 @@ export default function App() {
   }
 
   async function copyEndpoint() {
-    await navigator.clipboard.writeText(`http://127.0.0.1:${port}/v1`);
-    setEndpointCopied(true);
-    window.setTimeout(() => setEndpointCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(`http://127.0.0.1:${port}/v1`);
+      setCopyError(false); setEndpointCopied(true);
+      window.setTimeout(() => setEndpointCopied(false), 1800);
+    } catch { setCopyError(true); }
   }
 
   async function chooseFile(kind: "runtime" | "model" | "projector") {
@@ -1604,7 +1611,7 @@ export default function App() {
           {modelPath && <details className="chat-context-settings"><summary>{t("context")} · {contextSize} {t("contextTokens")}</summary><ContextSettings key={`${selectedContextKey}-models-${contextSize}-${automaticContext}`} locale={locale} selected={contextSize} automatic={automaticContext} limit={contextLimit} active={status.phase === "ready" ? status.contextSize : null} disabled={Boolean(activeRequest || ragBusy || externalBusy || activeDownload || removingModelId) || status.phase === "starting" || status.phase === "stopping"} onApply={applyContext} onRestore={status.phase === "error" && lastWorkingContexts.current[selectedContextKey] ? restoreContext : undefined} /></details>}
           <div className="system-strip"><div><small>{t("system")}</small><strong>{systemInfo?.chip ?? "—"}</strong><span>{systemInfo?.architecture ?? "—"} · macOS {systemInfo?.macosVersion ?? "—"}</span></div><div><small>{t("memory")}</small><strong>{formatBytes(systemInfo?.memoryBytes ?? 0, locale)}</strong></div><div><small>{t("disk")}</small><strong>{formatBytes(systemInfo?.freeDiskBytes ?? 0, locale)}</strong></div></div>
           {customModelSelected && <section className="quick-start"><div><h2>{t("advancedSetup")}</h2><strong>{fileName(modelPath)}</strong></div><div className="quick-start-actions">{status.phase === "ready" ? <><Button onClick={() => setView("chat")}>{t("openChat")}</Button><Button onClick={() => void stopServer()} disabled={Boolean(activeRequest)}>{t("stopModel")}</Button></> : <Button disabled={!canStart} onClick={() => void startServer()}>{status.phase === "starting" ? t("starting") : t("start")}</Button>}</div></section>}
-          <section className="endpoint-card"><div><small>{t("openAiEndpoint")}</small><strong>http://127.0.0.1:{port}/v1</strong></div><div><span className={`endpoint-state ${status.phase === "ready" ? "ready" : ""}`}>{status.phase === "ready" ? t("available") : t("offline")}</span><button className="quiet" onClick={copyEndpoint}>{endpointCopied ? t("endpointCopied") : t("copyEndpoint")}</button></div></section>
+          <Button variant="ghost" onClick={() => setView("diagnostics")}>{t("openAiEndpoint")}</Button>
           <section className="catalog-section">
             <div className="section-heading"><div><h2>{t("catalogTitle")}</h2><p>{t("catalogDescription")}</p></div>{catalog && <span className={`runtime-pill ${catalog.runtimeInstalled ? "ready" : ""}`}>{catalog.runtimeInstalled ? t("runtimeIncluded") : t("runtimeMissing")}</span>}</div>
             {["ready", "starting", "stopping"].includes(status.phase) && <p>{t("removeModelHint")}</p>}
@@ -1649,23 +1656,28 @@ export default function App() {
             {installError && <p className="status-detail" role="alert">{installError}</p>}
           </section>
           <ExternalProfilesPanel locale={locale} profiles={externalProfiles} disabled={modelActionsLocked} selectedPath={modelPath} onProfiles={updateExternalProfiles} onSelect={selectExternalProfile} onRemove={removeExternalProfile} onVerify={verifyExternalProfile} />
-          <details className="manual-setup"><summary>{t("advancedSetup")}</summary><Section title={t("advancedSetup")}><div className="settings-form"><FileField label={t("runtime")} value={runtimePath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("runtime")} /><FileField label={t("model")} value={modelPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("model")} /><FileField label={t("projector")} value={projectorPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("projector")} /><div className="field-row"><label>{t("port")}<TextField type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(Number(event.target.value))} disabled={modelActionsLocked} /></label></div><div className="compatibility-note"><strong>{t("compatibleNote")}</strong><span>{t("manualNote")}</span></div></div></Section></details>
+          <details className="manual-setup"><summary>{t("advancedSetup")}</summary><Section title={t("advancedSetup")}><div className="settings-form"><FileField label={t("runtime")} value={runtimePath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("runtime")} /><FileField label={t("model")} value={modelPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("model")} /><FileField label={t("projector")} value={projectorPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("projector")} /><div className="compatibility-note"><strong>{t("compatibleNote")}</strong><span>{t("manualNote")}</span></div></div></Section></details>
           {status.detail && <p className="status-detail model-status">{runtimeDetail(status.detail)}</p>}{(status.phase === "ready" || status.phase === "stopping") && <div className="form-actions model-start"><button className="primary stop" onClick={stopServer} disabled={status.phase === "stopping"}>{t("stop")}</button></div>}
         </div>}
         {view === "diagnostics" && <div className="content-page narrow">
-          <header className="page-heading"><div><h1>{t("diagnostics")}</h1><p>{t("debugPrivacy")}</p></div><button className="primary" onClick={copyDiagnosticReport}>{reportCopied ? t("reportCopied") : t("copyReport")}</button></header>
-          <section className="search-settings">
+          <header className="page-heading"><div><h1>{t("diagnostics")}</h1><p>{t("debugPrivacy")}</p></div><Button variant="primary" onClick={() => void copyDiagnosticReport()}>{reportCopied ? t("reportCopied") : t("copyReport")}</Button></header>
+          {copyError && <Notice tone="error">{t("copyFailed")}</Notice>}
+          <EndpointSettings key={port} locale={locale} port={port} ready={status.phase === "ready"}
+            disabled={status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" || Boolean(activeRequest)}
+            copied={endpointCopied} onCopy={() => void copyEndpoint()} onPort={setPort} />
+          <Button variant="ghost" onClick={() => setView("models")}>{t("navModels")}</Button>
+          <PrivacySettings locale={locale}><div className="search-settings">
             <div className="section-heading"><div><h2>{t("searchSettingsTitle")}</h2></div><span className="endpoint-state ready">{searchProviderName}</span></div>
             <p className="search-keyless-note">{t("searchKeylessNotice")}</p>
-            <div className="search-key-form"><input type="password" autoComplete="off" spellCheck={false} value={searchApiKey} onChange={(event) => setSearchApiKey(event.target.value)} placeholder={t("searchKeyPlaceholder")} aria-label={t("searchKeyPlaceholder")} /><button className="primary" onClick={saveSearchApiKey} disabled={!searchApiKey.trim() || searchSettingsBusy}>{searchSettingsBusy ? t("searchChecking") : t("searchSaveAndCheck")}</button>{searchStatus.braveConfigured && <button className="quiet danger" onClick={removeSearchApiKey} disabled={searchSettingsBusy}>{t("searchRemoveKey")}</button>}</div>
+            <div className="search-key-form"><TextField type="password" autoComplete="off" spellCheck={false} value={searchApiKey} onChange={(event) => setSearchApiKey(event.target.value)} placeholder={t("searchKeyPlaceholder")} aria-label={t("searchKeyPlaceholder")} /><Button variant="primary" onClick={saveSearchApiKey} disabled={!searchApiKey.trim() || searchSettingsBusy}>{searchSettingsBusy ? t("searchChecking") : t("searchSaveAndCheck")}</Button>{searchStatus.braveConfigured && <Button variant="danger" onClick={removeSearchApiKey} disabled={searchSettingsBusy}>{t("searchRemoveKey")}</Button>}</div>
             {searchSettingsMessage && <p className="search-settings-message">{searchSettingsMessage}</p>}
             <ExternalLink href="https://api-dashboard.search.brave.com/app/keys">{t("searchOpenDashboard")} <ExternalIcon /></ExternalLink>
-          </section>
-          <div className="diagnostic-list"><InfoRow label={t("system")} value={`${systemInfo?.chip ?? "—"} · ${systemInfo?.architecture ?? "—"} · macOS ${systemInfo?.macosVersion ?? "—"}`} /><InfoRow label={t("memory")} value={formatBytes(systemInfo?.memoryBytes ?? 0, locale)} /><InfoRow label={t("disk")} value={formatBytes(systemInfo?.freeDiskBytes ?? 0, locale)} /><InfoRow label={t("localModel")} value={modelPath ? fileName(modelPath) : t("notSelected")} /><InfoRow label={t("webSearch")} value={searchProviderName} /><InfoRow label="Endpoint" value={`http://127.0.0.1:${port}/v1`} /></div>
-          <details className="logs"><summary>{t("applicationEvents")}<button onClick={(event) => { event.preventDefault(); setDiagnosticEvents([]); if (isTauri) void invoke("clear_diagnostics"); }}>{t("clear")}</button></summary><pre>{diagnosticEvents.slice(-200).map((event) => `${new Date(event.timestampMs).toLocaleTimeString()} [${event.level}] [${event.layer}] ${event.event}${event.detail ? ` · ${event.detail}` : ""}`).join("\n") || "—"}</pre></details>
-          <details className="logs"><summary>{t("logs")}<button onClick={(event) => { event.preventDefault(); setLogs([]); }}>{t("clear")}</button></summary><pre>{logs.join("\n") || "—"}</pre></details>
+          </div></PrivacySettings>
+          <Section title={t("system")}><div className="diagnostic-list"><InfoRow label={t("system")} value={`${systemInfo?.chip ?? "—"} · ${systemInfo?.architecture ?? "—"} · macOS ${systemInfo?.macosVersion ?? "—"}`} /><InfoRow label={t("memory")} value={formatBytes(systemInfo?.memoryBytes ?? 0, locale)} /><InfoRow label={t("disk")} value={formatBytes(systemInfo?.freeDiskBytes ?? 0, locale)} /><InfoRow label={t("localModel")} value={modelPath ? fileName(modelPath) : t("notSelected")} /><InfoRow label={t("webSearch")} value={searchProviderName} /><InfoRow label="Endpoint" value={`http://127.0.0.1:${port}/v1`} /></div>
+          <details className="logs"><summary>{t("applicationEvents")}<Button onClick={(event) => { event.preventDefault(); setDiagnosticEvents([]); if (isTauri) void invoke("clear_diagnostics"); }}>{t("clear")}</Button></summary><pre>{diagnosticEvents.slice(-200).map((event) => `${new Date(event.timestampMs).toLocaleTimeString()} [${event.level}] [${event.layer}] ${event.event}${event.detail ? ` · ${event.detail}` : ""}`).join("\n") || "—"}</pre></details>
+          <details className="logs"><summary>{t("logs")}<Button onClick={(event) => { event.preventDefault(); setLogs([]); }}>{t("clear")}</Button></summary><pre>{logs.join("\n") || "—"}</pre></details></Section>
         </div>}
-        {view === "about" && <div className="content-page narrow about-page"><Logo /><h1>{t("aboutTitle")}</h1><p>{t("aboutText")}</p><p><ExternalLink href="https://zakharov.asia/ru/">{t("developedBy")} <ExternalIcon /></ExternalLink></p><div className="about-links"><ExternalLink href="https://github.com/globa-me/gz-bonsai-27b">{t("upstreamSource")} <ExternalIcon /></ExternalLink><ExternalLink href="https://github.com/Kostyamops/gz-bonsai-27b">{t("forkSource")} <ExternalIcon /></ExternalLink></div></div>}
+        {view === "about" && <div className="content-page narrow about-page"><BrandMark className="about-brand-mark" /><h1>{t("aboutTitle")}</h1><Section title={t("appName")}><p>{t("aboutText")}</p><p><ExternalLink href="https://zakharov.asia/ru/">{t("developedBy")} <ExternalIcon /></ExternalLink></p><div className="about-links"><ExternalLink href="https://github.com/globa-me/gz-bonsai-27b">{t("upstreamSource")} <ExternalIcon /></ExternalLink><ExternalLink href="https://github.com/Kostyamops/gz-bonsai-27b">{t("forkSource")} <ExternalIcon /></ExternalLink></div></Section></div>}
       </section>
       {removalCandidate && <ConfirmationDialog title={`${t("remove")} ${removalCandidate.name}`} description={t("confirmRemoveModel").replace("{model}", removalCandidate.name)} locale={locale} busy={modelActionsLocked} onClose={() => setRemovalCandidate(null)} onConfirm={() => {
         const model = removalCandidate;
@@ -1733,8 +1745,8 @@ function PortConflict({ port, locale, onApply }: { port: number; locale: Locale;
     onApply(next);
   }}>
     <p>{t("portBusy")}</p>
-    <label>{t("port")} <input type="number" min={1024} max={65535} value={value} onChange={(event) => { setValue(event.target.value); setInvalid(false); }} /></label>
-    <button type="submit">{t("applyPort")}</button>
+    <label>{t("port")} <TextField type="number" min={1024} max={65535} value={value} onChange={(event) => { setValue(event.target.value); setInvalid(false); }} /></label>
+    <Button type="submit">{t("applyPort")}</Button>
     {invalid && <span>{t("invalidPort")}</span>}
   </form>;
 }

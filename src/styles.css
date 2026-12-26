@@ -530,3 +530,7 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
 .external-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .file-field-path { display: block; overflow-wrap: anywhere; color: var(--secondary); margin-top: var(--space-1); }
+
+.endpoint-address, .endpoint-port { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.endpoint-address code { overflow-wrap: anywhere; }
+.about-brand-mark { width: 48px; height: 48px; color: var(--action); }
