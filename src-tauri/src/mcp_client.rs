@@ -12,6 +12,12 @@ pub struct ServerProfile {
     pub id: String,
     pub name: String,
     pub command: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub client_id: Option<String>,
+    #[serde(default)]
+    pub allow_loopback: bool,
     pub args: Vec<String>,
     #[serde(default)]
     pub env_names: Vec<String>,
@@ -110,6 +116,9 @@ mod tests {
             id: "test".into(),
             name: "test".into(),
             command: "python3".into(),
+            url: None,
+            client_id: None,
+            allow_loopback: false,
             args: vec![format!(
                 "{}/tests/fixtures/mcp_stdio.py",
                 env!("CARGO_MANIFEST_DIR")

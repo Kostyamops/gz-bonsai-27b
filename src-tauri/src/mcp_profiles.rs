@@ -1,4 +1,7 @@
-use crate::mcp_client::{with_stdio, ServerProfile};
+use crate::{
+    mcp_client::{with_stdio, ServerProfile},
+    mcp_http,
+};
 use keyring::{Entry, Error as KeyringError};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -113,6 +116,9 @@ pub fn mcp_import(
             id,
             name,
             command: server.command,
+            url: None,
+            client_id: None,
+            allow_loopback: false,
             args: server.args,
             env_names,
             enabled: true,
@@ -148,6 +154,10 @@ pub fn mcp_update(
         .iter_mut()
         .find(|p| p.id == id)
         .ok_or("MCP_PROFILE")?;
+    if !enabled && p.url.is_some() {
+        mcp_http::mcp_cancel_login(id.clone());
+        mcp_http::clear_credentials(&id)?;
+    }
     p.enabled = enabled;
     p.read_tools = if enabled {
         read_tools
@@ -179,6 +189,9 @@ pub fn mcp_remove(app: AppHandle, id: String) -> Result<Vec<ServerProfile>, Stri
     let _guard = FILE_LOCK.lock().map_err(|_| "MCP_STORAGE")?;
     let mut profiles = read(&app)?;
     let p = profiles.iter().find(|p| p.id == id).ok_or("MCP_PROFILE")?;
+    if p.url.is_some() {
+        mcp_http::clear_credentials(&id)?;
+    }
     if !p.env_names.is_empty() {
         match entry(&id)?.delete_credential() {
             Ok(()) | Err(KeyringError::NoEntry) => (),
@@ -211,7 +224,58 @@ pub async fn execute(
         };
         (profile, secrets.into_iter().collect::<Vec<_>>())
     };
-    with_stdio(&profile, &secrets, call).await
+    if profile.url.is_some() {
+        mcp_http::with_http(&profile, call).await
+    } else {
+        with_stdio(&profile, &secrets, call).await
+    }
+}
+#[tauri::command]
+pub fn mcp_add_http(
+    app: AppHandle,
+    name: String,
+    url: String,
+    client_id: Option<String>,
+    allow_loopback: bool,
+    confirmed: bool,
+) -> Result<Vec<ServerProfile>, String> {
+    if !confirmed || name.trim().is_empty() || name.len() > 80 {
+        return Err("MCP_CONFIRM".into());
+    }
+    let url = mcp_http::validate_url(&url, allow_loopback)?.to_string();
+    let _guard = FILE_LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+    let mut profiles = read(&app)?;
+    profiles.push(ServerProfile {
+        id: new_id()?,
+        name,
+        command: String::new(),
+        args: vec![],
+        env_names: vec![],
+        enabled: true,
+        read_tools: vec![],
+        url: Some(url),
+        client_id: client_id.filter(|v| !v.trim().is_empty()),
+        allow_loopback,
+    });
+    write(&app, &profiles)?;
+    Ok(profiles)
+}
+fn profile_for(app: &AppHandle, id: &str) -> Result<ServerProfile, String> {
+    let _guard = FILE_LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+    read(app)?
+        .into_iter()
+        .find(|p| p.id == id && p.url.is_some())
+        .ok_or("MCP_PROFILE".into())
+}
+#[tauri::command]
+pub async fn mcp_login(app: AppHandle, id: String) -> Result<(), String> {
+    let profile = profile_for(&app, &id)?;
+    mcp_http::login(app, profile).await
+}
+#[tauri::command]
+pub fn mcp_logout(app: AppHandle, id: String) -> Result<(), String> {
+    profile_for(&app, &id)?;
+    mcp_http::clear_credentials(&id)
 }
 #[tauri::command]
 pub async fn mcp_tools(app: AppHandle, id: String) -> Result<Value, String> {

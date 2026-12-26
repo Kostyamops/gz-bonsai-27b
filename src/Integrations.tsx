@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { Locale } from "./i18n";
 import "./integrations.css";
 
-interface Profile { id: string; name: string; command: string; args: string[]; envNames: string[]; enabled: boolean; readTools: string[] }
+interface Profile { id: string; name: string; command: string; args: string[]; envNames: string[]; enabled: boolean; readTools: string[]; url?: string | null }
 interface Preview { name: string; command: string; args: string[]; envNames: string[] }
 export interface Tool { name: string; inputSchema: Record<string, unknown> }
 const known = new Set(["itmo_get_schedule", "bars_get_scores", "itmo_get_grades", "list_calendars", "list_events", "search", "retrieve_page", "query_database"]);
@@ -14,19 +14,25 @@ const copy = {
     import: "Импорт mcpServers JSON", preview: "Проверить конфигурацию", confirm: "Подтверждаю запуск кода. npx может скачать пакет.",
     save: "Сохранить подключение", refresh: "Обновить инструменты", enabled: "Включено", remove: "Удалить профиль",
     tools: "Инструменты", allow: "Разрешить известные чтения", error: "Не удалось выполнить операцию. Проверьте конфигурацию и доступ к Keychain.",
+    remote: "Подключить URL", url: "Адрес MCP", clientId: "Client ID (если требуется)", loopback: "Разрешить HTTP на loopback для разработки", login: "Войти в браузере", logout: "Удалить авторизацию", cancel: "Отменить вход",
     ready: "Готово", env: "Переменные окружения", search: "Поиск инструментов", deleteConfirm: "Удалить профиль и его секреты?" },
   en: { title: "Integrations", hint: "Connect trusted MCP servers only. Commands can access your user files.",
     name: "Name", command: "Executable", args: "Arguments JSON", choose: "Choose file", manual: "Connect command",
     import: "Import mcpServers JSON", preview: "Review configuration", confirm: "I approve running this code. npx may download a package.",
     save: "Save connection", refresh: "Refresh tools", enabled: "Enabled", remove: "Remove profile",
     tools: "Tools", allow: "Allow known reads", error: "Operation failed. Check the configuration and Keychain access.",
+    remote: "Connect URL", url: "MCP URL", clientId: "Client ID (if required)", loopback: "Allow loopback HTTP for development", login: "Sign in with browser", logout: "Remove authorization", cancel: "Cancel sign-in",
     ready: "Ready", env: "Environment variables", search: "Search tools", deleteConfirm: "Remove profile and its secrets?" },
 } as const;
 
 export function Integrations({ locale, available }: { locale: Locale; available: boolean }) {
   const t = copy[locale];
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [mode, setMode] = useState<"manual" | "import">("manual");
+  const [mode, setMode] = useState<"manual" | "import" | "remote">("manual");
+  const [url, setUrl] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [loopback, setLoopback] = useState(false);
+  const [loginId, setLoginId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("[]");
@@ -62,6 +68,23 @@ export function Integrations({ locale, available }: { locale: Locale; available:
       setRaw(""); setReviewRaw(""); setPreview(null); setConsent(false); setMessage(t.ready);
     } catch { setMessage(t.error); } finally { setBusy(false); }
   }
+  async function saveRemote() {
+    if (!consent || busy) return;
+    setBusy(true);
+    try {
+      setProfiles(await invoke<Profile[]>("mcp_add_http", { name, url, clientId: clientId || null, allowLoopback: loopback, confirmed: true }));
+      setConsent(false); setUrl(""); setClientId(""); setMessage(t.ready);
+    } catch { setMessage(t.error); } finally { setBusy(false); }
+  }
+  async function login(id: string) {
+    setLoginId(id); setMessage("");
+    try { await invoke("mcp_login", { id }); setMessage(t.ready); }
+    catch { setMessage(t.error); } finally { setLoginId(null); }
+  }
+  async function logout(id: string) {
+    try { await invoke("mcp_logout", { id }); setMessage(t.ready); }
+    catch { setMessage(t.error); }
+  }
   async function update(profile: Profile, enabled: boolean, readTools: string[]) {
     setBusy(true);
     try {
@@ -86,15 +109,22 @@ export function Integrations({ locale, available }: { locale: Locale; available:
     <h1>{t.title}</h1><p>{t.hint}</p>
     <div className="integration-form">
       <select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setPreview(null); setConsent(false); }}>
-        <option value="manual">{t.manual}</option><option value="import">{t.import}</option>
+        <option value="manual">{t.manual}</option><option value="import">{t.import}</option><option value="remote">{t.remote}</option>
       </select>
-      {mode === "manual" ? <>
+      {mode === "remote" ? <>
+        <label>{t.name}<input value={name} onChange={(e) => { setName(e.target.value); setConsent(false); }} /></label>
+        <label>{t.url}<input type="url" value={url} onChange={(e) => { setUrl(e.target.value); setConsent(false); }} /></label>
+        <label>{t.clientId}<input value={clientId} onChange={(e) => { setClientId(e.target.value); setConsent(false); }} /></label>
+        <label><input type="checkbox" checked={loopback} onChange={(e) => { setLoopback(e.target.checked); setConsent(false); }} />{t.loopback}</label>
+        <label><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{t.confirm}</label>
+        <button disabled={!consent || busy || !name.trim() || !url.trim()} onClick={() => void saveRemote()}>{t.save}</button>
+      </> : mode === "manual" ? <>
         <label>{t.name}<input value={name} onChange={(e) => { setName(e.target.value); setPreview(null); }} /></label>
         <label>{t.command}<input value={command} onChange={(e) => { setCommand(e.target.value); setPreview(null); }} /></label>
         <button onClick={() => void open({ multiple: false }).then((path) => { if (typeof path === "string") { setCommand(path); setPreview(null); } })}>{t.choose}</button>
         <label>{t.args}<input value={args} onChange={(e) => { setArgs(e.target.value); setPreview(null); }} /></label>
       </> : <label>{t.import}<textarea value={raw} onChange={(e) => { setRaw(e.target.value); setPreview(null); }} /></label>}
-      <button disabled={busy} onClick={() => void review()}>{t.preview}</button>
+      {mode !== "remote" && <button disabled={busy} onClick={() => void review()}>{t.preview}</button>}
       {preview && <div>{preview.map((p) => <article key={p.name}><strong>{p.name}</strong>
         <pre>{JSON.stringify([p.command, ...p.args])}</pre><small>{t.env}: {p.envNames.join(", ") || "—"}</small></article>)}
         <label><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{t.confirm}</label>
@@ -104,6 +134,11 @@ export function Integrations({ locale, available }: { locale: Locale; available:
     {message && <p role="status">{message}</p>}
     {profiles.map((p) => <article className="integration-profile" key={p.id}>
       <strong>{p.name}</strong>
+      {p.url && <><small>{p.url}</small>
+        {loginId === p.id ? <button onClick={() => void invoke("mcp_cancel_login", { id: p.id })}>{t.cancel}</button>
+          : <button disabled={!p.enabled || Boolean(loginId)} onClick={() => void login(p.id)}>{t.login}</button>}
+        <button onClick={() => void logout(p.id)}>{t.logout}</button>
+      </>}
       <label><input type="checkbox" checked={p.enabled} disabled={busy} onChange={(e) => void update(p, e.target.checked, p.readTools)} />{t.enabled}</label>
       <button disabled={busy || !p.enabled} onClick={() => void refresh(p.id)}>{t.refresh}</button>
       <button disabled={busy} onClick={() => void remove(p.id)}>{t.remove}</button>

@@ -1,4 +1,5 @@
 pub mod mcp_client;
+mod mcp_http;
 mod mcp_profiles;
 use futures_util::StreamExt;
 mod diagnostics;
@@ -1232,6 +1233,10 @@ pub fn run() {
             external::save_external_profile,
             external::remove_external_profile,
             external::external_engine_version,
+            mcp_http::mcp_cancel_login,
+            mcp_profiles::mcp_add_http,
+            mcp_profiles::mcp_login,
+            mcp_profiles::mcp_logout,
             mcp_profiles::mcp_preview_import,
             mcp_profiles::mcp_import,
             mcp_profiles::mcp_profiles,
