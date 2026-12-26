@@ -932,6 +932,18 @@ export default function App() {
       toolRuns.current.delete(id);
     }
   }
+  async function runNotion(query: string) {
+    const chatId = latestActiveChatId.current;
+    if (!chatId || !historyLoaded) return;
+    const id = crypto.randomUUID();
+    const card: ToolCard = { version: 1, id, serverId: "", kind: "notion", title: "Notion", items: [], fetchedAt: "", state: "loading" };
+    setChats((current) => current.map((chat) => chat.id !== chatId ? chat : { ...chat, updatedAt: Date.now(),
+      messages: [...chat.messages, { id, role: "assistant", content: "", toolCard: card }] }));
+    try {
+      const result = await invoke<ToolCard>("notion_search", { query, requestId: id });
+      updateToolCard(chatId, id, { ...result, state: result.items.length ? "ready" : "empty" });
+    } catch { updateToolCard(chatId, id, { state: "error" }); }
+  }
   async function runCalendar(period: Period) {
     const chatId = latestActiveChatId.current;
     if (!chatId || !historyLoaded) return;
@@ -1428,6 +1440,7 @@ export default function App() {
                   {message.attachments?.length ? <div className="message-attachments">{message.attachments.map((attachment) => attachment.kind === "image" ? <img key={attachment.id} src={attachment.content} alt={attachment.name} /> : <span key={attachment.id}>{attachment.name}</span>)}</div> : null}
                   {message.toolCard && <ToolCardView card={message.toolCard} locale={locale}
                     onCancel={() => cancelTool(activeChatId!, message.id)}
+                    onPage={message.toolCard.kind === "notion" ? (pageId) => invoke<string>("notion_page", { pageId }) : undefined}
                     onRefresh={toolRuns.current.has(message.id) ? () => { const run = toolRuns.current.get(message.id); if (run) void runTool(run); } : undefined}
                     onAsk={() => { setDraft((locale === "ru" ? "Вопрос по данным карточки: " : "Question about these card data: ") + cardExcerpt(message.toolCard!)); }} />}
                   {message.role === "assistant" ? message.content ? <MarkdownMessage>{message.content}</MarkdownMessage> : activeRequest === message.id ? <GeneratingIndicator label={t("generating")} /> : null : <div className="plain-message">{message.content}</div>}
@@ -1453,7 +1466,7 @@ export default function App() {
             <div className="composer">
               <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
               <div className="composer-actions">
-                {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onSettings={() => setView("integrations")} />}
+                {isTauri && <ToolLauncher locale={locale} onRun={(run) => void runTool(run)} onCalendar={(period) => void runCalendar(period)} onNotion={(query) => void runNotion(query)} onSettings={() => setView("integrations")} />}
                 <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
                 <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>
                 <button className={`tool-button search-toggle ${webSearchEnabled ? "active" : ""}`} onClick={toggleWebSearch} disabled={Boolean(activeRequest)} aria-pressed={webSearchEnabled} aria-label={t("webSearch")} title={t("webSearch")}><GlobeIcon /></button>

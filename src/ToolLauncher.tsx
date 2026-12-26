@@ -10,8 +10,10 @@ const labels = {
   en: { title: "Tools", profile: "Source", tool: "Tool", params: "Arguments JSON", run: "Run", review: "Review call", confirm: "Confirm these arguments", error: "Could not prepare the call", settings: "Configure integrations", none: "No enabled profiles" },
 } as const;
 interface Field { type?: string; enum?: unknown[]; description?: string }
-export function ToolLauncher({ locale, onRun, onSettings, onCalendar }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void; onCalendar: (period: Period) => void }) {
+export function ToolLauncher({ locale, onRun, onSettings, onCalendar, onNotion }: { locale: Locale; onRun: (run: ToolRun) => void; onSettings: () => void; onCalendar: (period: Period) => void; onNotion: (query: string) => void }) {
   const t = labels[locale];
+  const [notion, setNotion] = useState(false);
+  const [query, setQuery] = useState("");
   const [calendar, setCalendar] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profile, setProfile] = useState("");
@@ -29,6 +31,7 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar }: { locale
   const allowed = profiles.find((p) => p.id === profile)?.readTools.includes(tool);
   async function loadProfiles(open: boolean) {
     if (!open) return;
+    void invoke("notion_binding").then((value) => setNotion(Boolean(value))).catch(() => undefined);
     void invoke("calendar_binding").then((value) => setCalendar(Boolean(value))).catch(() => undefined);
     try { setProfiles((await invoke<Profile[]>("mcp_profiles")).filter((p) => p.enabled)); }
     catch { setError(t.error); }
@@ -80,6 +83,10 @@ export function ToolLauncher({ locale, onRun, onSettings, onCalendar }: { locale
       <strong>{t.title}</strong>
       {calendar && <div className="tool-card-actions">{(["today", "tomorrow", "week"] as const).map((period, i) =>
         <button key={period} onClick={() => onCalendar(period)}>Calendar · {(locale === "ru" ? ["сегодня", "завтра", "неделя"] : ["today", "tomorrow", "week"])[i]}</button>)}</div>}
+      {notion && <form onSubmit={(e) => { e.preventDefault(); if (query.trim()) onNotion(query.trim().slice(0, 256)); }}>
+        <label>Notion<input value={query} onChange={(e) => setQuery(e.target.value)} maxLength={256} /></label>
+        <button disabled={!query.trim()}>{locale === "ru" ? "Найти" : "Search"}</button>
+      </form>}
       {!profiles.length && <p>{t.none}</p>}
       <label>{t.profile}<select value={profile} disabled={busy} onChange={(e) => void chooseProfile(e.target.value)}>
         <option value="">—</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

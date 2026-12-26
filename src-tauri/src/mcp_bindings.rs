@@ -3,6 +3,7 @@ use crate::{
     tool_providers::{
         self,
         calendar::{self, CalendarBinding, Period},
+        notion::NotionBinding,
         ToolSpec,
     },
 };
@@ -17,6 +18,7 @@ static LOCK: Mutex<()> = Mutex::new(());
 #[serde(rename_all = "camelCase")]
 struct Bindings {
     calendar: Option<(String, CalendarBinding)>,
+    notion: Option<(String, NotionBinding)>,
 }
 fn path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
@@ -54,7 +56,9 @@ pub fn calendar_binding(app: AppHandle) -> Result<Option<(String, CalendarBindin
 }
 #[tauri::command]
 pub async fn calendar_list(app: AppHandle, id: String, tool: String) -> Result<Value, String> {
-    if tool != "list_calendars" { return Err("MCP_DENIED".into()); }
+    if tool != "list_calendars" {
+        return Err("MCP_DENIED".into());
+    }
     let specs = tools(&app, &id).await?;
     let spec = specs.iter().find(|t| t.name == tool).ok_or("MCP_DENIED")?;
     crate::mcp_client::validate_arguments(spec, &json!({}))?;
@@ -132,4 +136,128 @@ pub async fn calendar_read(
         &now.to_rfc3339(),
         items,
     ))
+}
+
+#[tauri::command]
+pub fn notion_binding(app: AppHandle) -> Result<Option<(String, NotionBinding)>, String> {
+    let _guard = LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+    Ok(load(&app)?.notion)
+}
+#[tauri::command]
+pub async fn notion_save(app: AppHandle, id: String, binding: NotionBinding) -> Result<(), String> {
+    let specs = tools(&app, &id).await?;
+    binding.search(&specs, "test")?;
+    if let Some(name) = &binding.read_tool {
+        if !specs.iter().any(|t| &t.name == name) || binding.read_field.is_none() {
+            return Err("MCP_SCHEMA".into());
+        }
+    }
+    if binding.query_database_tool.is_some() {
+        binding.query_database(&specs, "test")?;
+    }
+    let _guard = LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+    let mut bindings = load(&app)?;
+    bindings.notion = Some((id, binding));
+    save(&app, &bindings)
+}
+#[tauri::command]
+pub async fn notion_search(
+    app: AppHandle,
+    query: String,
+    request_id: String,
+) -> Result<tool_providers::ToolCard, String> {
+    if query.chars().count() > 256 || query.chars().any(char::is_control) {
+        return Err("MCP_ARGUMENTS".into());
+    }
+    let (id, binding) = {
+        let _guard = LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+        load(&app)?.notion.ok_or("MCP_PROFILE")?
+    };
+    let specs = tools(&app, &id).await?;
+    let now = DateTime::<Utc>::from(std::time::SystemTime::now()).to_rfc3339();
+    let mut cursor: Option<String> = None;
+    let mut items = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..10 {
+        let (tool, mut args) = binding.search(&specs, &query)?;
+        if let Some(next) = &cursor {
+            let schema = &specs
+                .iter()
+                .find(|t| t.name == tool)
+                .ok_or("MCP_SCHEMA")?
+                .input_schema;
+            let field = ["start_cursor", "cursor", "page_token"]
+                .into_iter()
+                .find(|key| schema["properties"].get(*key).is_some())
+                .ok_or("MCP_SCHEMA")?;
+            args[field] = json!(next);
+        }
+        let result = execute_internal(&app, &id, Some((&tool, args)), true).await?;
+        let (page, next) = binding.card(&request_id, &id, &now, &result)?;
+        items.extend(
+            page.items
+                .into_iter()
+                .filter(|item| seen.insert(item.id.clone())),
+        );
+        if items.len() >= 100 || next.is_none() || next == cursor {
+            break;
+        }
+        cursor = next;
+    }
+    Ok(tool_providers::make_card(
+        &request_id,
+        &id,
+        "notion",
+        "Notion",
+        &now,
+        items,
+    ))
+}
+#[tauri::command]
+pub async fn notion_page(app: AppHandle, page_id: String) -> Result<String, String> {
+    if page_id.len() > 100 || !page_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("MCP_ARGUMENTS".into());
+    }
+    let (id, binding) = {
+        let _guard = LOCK.lock().map_err(|_| "MCP_STORAGE")?;
+        load(&app)?.notion.ok_or("MCP_PROFILE")?
+    };
+    let specs = tools(&app, &id).await?;
+    let (tool, args) = binding.read_page(&specs, &page_id)?;
+    let result = execute_internal(&app, &id, Some((&tool, args)), true).await?;
+    let body = tool_providers::result_body(&result)?;
+    fn collect(value: &Value, out: &mut String) {
+        if out.len() >= 512 {
+            return;
+        }
+        if let Some(text) = value.as_str() {
+            for c in text.chars() {
+                if out.len() + c.len_utf8() > 512 {
+                    break;
+                }
+                out.push(c);
+            }
+            out.push(' ');
+        } else if let Some(items) = value.as_array() {
+            for item in items {
+                collect(item, out);
+            }
+        } else if value.is_object() {
+            for key in [
+                "text",
+                "plain_text",
+                "content",
+                "title",
+                "rich_text",
+                "results",
+            ] {
+                if let Some(part) = value.get(key) {
+                    collect(part, out);
+                }
+            }
+        }
+    }
+    let mut text = String::new();
+    collect(&body, &mut text);
+    Ok(text.trim().to_owned())
 }

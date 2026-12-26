@@ -6,10 +6,11 @@ const labels = {
   ru: { loading: "Загрузка…", empty: "Нет результатов", cancelled: "Отменено", error: "Не удалось выполнить запрос", more: "Ещё", refresh: "Обновить", ask: "Спросить по карточке", stop: "Остановить", source: "Открыть источник" },
   en: { loading: "Loading…", empty: "No results", cancelled: "Cancelled", error: "Request failed", more: "More", refresh: "Refresh", ask: "Ask about card", stop: "Stop", source: "Open source" },
 } as const;
-export function ToolCardView({ card, locale, onCancel, onRefresh, onAsk }: {
-  card: ToolCard; locale: Locale; onCancel?: () => void; onRefresh?: () => void; onAsk: () => void;
+export function ToolCardView({ card, locale, onCancel, onRefresh, onAsk, onPage }: {
+  card: ToolCard; locale: Locale; onCancel?: () => void; onRefresh?: () => void; onAsk: () => void; onPage?: (id: string) => Promise<string>;
 }) {
   const t = labels[locale];
+  const [details, setDetails] = useState<Record<string, string>>({});
   const [count, setCount] = useState(5);
   return <section className="tool-card" aria-label={card.title}>
     <strong>{card.title}</strong>
@@ -19,6 +20,8 @@ export function ToolCardView({ card, locale, onCancel, onRefresh, onAsk }: {
         const url = safeCardUrl(item.sourceUrl);
         return <article key={item.id}><strong>{item.title}</strong>
           <span>{[item.status, item.date, item.location].filter(Boolean).join(" · ")}</span>
+          {onPage && <button onClick={() => { void onPage(item.id).then((text) => setDetails((old) => ({ ...old, [item.id]: text || "—" }))).catch(() => setDetails((old) => ({ ...old, [item.id]: t.error }))); }}>{locale === "ru" ? "Детали" : "Details"}</button>}
+          {details[item.id] && <p>{details[item.id]}</p>}
           {url && <a href={url} onClick={(event) => { event.preventDefault(); void openUrl(url); }}>{t.source}</a>}
         </article>;
       })}
