@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { type Locale, translate } from "./i18n";
+import { type Locale, type TranslationKey, translate } from "./i18n";
 import appIcon from "./assets/app-icon.png";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { createChat, loadChats, normalizeChatTitle, renameChatSession, restoreAutoChatTitle, restoreInterruptedAnswers, saveChats, type Attachment, type ChatMessage, type ChatSession, type SearchSource } from "./chatStore";
@@ -103,13 +103,13 @@ interface DiagnosticEvent {
   detail?: string | null;
 }
 
-const storageKey = "bonsai-desktop-settings-v1";
+const storageKey = "bonsai-local-settings-v1";
 const isTauri = "__TAURI_INTERNALS__" in window;
 
 const previewCatalog: ManagedCatalog = {
   runtimeVersion: "prism-b10709-9a9394a",
   runtimeInstalled: true,
-  runtimePath: "/Applications/GZ Bonsai 27B.app/Contents/Resources/runtime/llama-server",
+  runtimePath: "/Applications/Bonsai Local.app/Contents/Resources/runtime/llama-server",
   models: [
     { id: "bonsai-1.7b-q1", name: "Bonsai 1.7B · Q1_0", description: "", baseModelName: "Qwen3-1.7B", baseModelUrl: "https://huggingface.co/Qwen/Qwen3-1.7B", bonsaiUrl: "https://huggingface.co/prism-ml/Bonsai-1.7B-gguf", filename: "Bonsai-1.7B-Q1_0.gguf", sizeBytes: 248302272, estimatedMemoryBytes: 8 * 1024 ** 3, contextSize: 4096, installed: false },
     { id: "bonsai-4b-q1", name: "Bonsai 4B · Q1_0", description: "", baseModelName: "Qwen3-4B", baseModelUrl: "https://huggingface.co/Qwen/Qwen3-4B", bonsaiUrl: "https://huggingface.co/prism-ml/Bonsai-4B-gguf", filename: "Bonsai-4B-Q1_0.gguf", sizeBytes: 572270624, estimatedMemoryBytes: 12 * 1024 ** 3, contextSize: 8192, installed: false },
@@ -160,7 +160,7 @@ export default function App() {
         modelPath: typeof value.modelPath === "string" ? value.modelPath : "",
         projectorPath: typeof value.projectorPath === "string" ? value.projectorPath : "",
         contextSize: Number.isInteger(value.contextSize) && value.contextSize >= 1024 && value.contextSize <= 262144 ? value.contextSize : 8192,
-        port: Number.isInteger(value.port) && value.port >= 1024 && value.port <= 65535 ? value.port : 8080,
+        port: Number.isInteger(value.port) && value.port >= 1024 && value.port <= 65535 ? value.port : 18081,
       };
     } catch {
       return {};
@@ -171,7 +171,7 @@ export default function App() {
   const [modelPath, setModelPath] = useState(saved.modelPath ?? "");
   const [projectorPath, setProjectorPath] = useState(saved.projectorPath ?? "");
   const [contextSize, setContextSize] = useState(saved.contextSize ?? 8192);
-  const [port, setPort] = useState(saved.port ?? 8080);
+  const [port, setPort] = useState(saved.port ?? 18081);
   const [status, setStatus] = useState<ServerStatus>({ phase: "stopped", port });
   const [logs, setLogs] = useState<string[]>([]);
   const [chats, setChats] = useState<ChatSession[]>([]);
@@ -214,7 +214,7 @@ export default function App() {
   const [endpointCopied, setEndpointCopied] = useState(false);
   const [view, setView] = useState<View>("chat");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    try { return window.localStorage.getItem("bonsai-sidebar-collapsed") === "true"; }
+    try { return window.localStorage.getItem("bonsai-local-sidebar-collapsed") === "true"; }
     catch { return false; }
   });
   const [catalog, setCatalog] = useState<ManagedCatalog | null>(null);
@@ -228,7 +228,7 @@ export default function App() {
   const modelMenu = useRef<HTMLDetailsElement | null>(null);
   const modelSwitching = useRef(false);
   useEffect(() => {
-    try { window.localStorage.setItem("bonsai-sidebar-collapsed", String(sidebarCollapsed)); }
+    try { window.localStorage.setItem("bonsai-local-sidebar-collapsed", String(sidebarCollapsed)); }
     catch { /* Window storage may be unavailable; the toggle still works. */ }
   }, [sidebarCollapsed]);
   useEffect(() => {
@@ -487,7 +487,7 @@ export default function App() {
       ? await invoke<DiagnosticEvent[]>("diagnostic_snapshot").catch(() => diagnosticEvents)
       : diagnosticEvents;
     const safeReport = [
-      "GZ Bonsai 27B diagnostic report",
+      "Bonsai Local diagnostic report",
       `App: ${systemInfo?.appVersion ?? "unknown"}`,
       `macOS: ${systemInfo?.macosVersion ?? "unknown"}`,
       `Architecture: ${systemInfo?.architecture ?? "unknown"}`,
@@ -580,7 +580,7 @@ export default function App() {
       setStatus(next);
       recordDiagnostic("runtime", "info", "server_ready", `port=${next.port}`);
     } catch (error) {
-      setStatus({ phase: "error", port, detail: String(error) });
+      setStatus({ phase: "error", port: config.port, detail: String(error) });
       recordDiagnostic("runtime", "error", "server_start_failed");
     }
   }
@@ -1113,7 +1113,8 @@ export default function App() {
         {sidebarCollapsed && <button className="sidebar-toggle sidebar-toggle-open" onClick={() => setSidebarCollapsed(false)} aria-label={t("showSidebar")} title={t("showSidebar")}><PanelIcon /></button>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
         {view === "chat" && <div className="chat-view">
-          <header className="pane-bar"><details className="model-menu" ref={modelMenu} onToggle={(event) => { if (event.currentTarget.open && isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}><summary className="model-picker"><Logo small /><span><small>{t("localModel")}</small>{status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}</span><ChevronIcon /></summary><div className="model-menu-popover"><strong>{t("installedModels")}</strong>{catalog?.models.filter((model) => model.installed && model.installedPath).map((model) => <div className="model-menu-item" key={model.id}><button className="model-menu-option" disabled={Boolean(removingModelId || activeDownload || activeRequest) || status.phase === "starting" || status.phase === "stopping"} onClick={() => void selectModelFromChat(model)}><span><b>{model.name}</b><small>{model.baseModelName} · {formatBytes(model.sizeBytes, locale)} · {model.contextSize / 1024}K</small></span><em>{status.phase === "ready" && status.modelName === model.filename ? t("running") : t("start")}</em></button><ModelLineage model={model} locale={locale} showBase={false} /></div>)}{!catalog?.models.some((model) => model.installed && model.installedPath) && <p>{t("noInstalledModels")}</p>}{status.detail && status.phase === "error" && <p className="model-menu-error">{status.detail}</p>}<div className="model-menu-actions">{status.phase === "ready" && <button onClick={() => { modelMenu.current?.removeAttribute("open"); void stopServer(); }} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}<button onClick={() => { modelMenu.current?.removeAttribute("open"); setView("models"); }}>{t("manageModels")}</button></div></div></details>{chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}<details className="status-menu"><summary className={`status ${status.phase}`}><i /><span>{phaseLabel}</span><ChevronIcon /></summary><div className="status-popover"><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} /><InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} /><InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} /><InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} /><InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} />{status.phase === "ready" && <button className="stop-inline" onClick={stopServer} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}</div></details></header>
+          <header className="pane-bar"><details className="model-menu" ref={modelMenu} onToggle={(event) => { if (event.currentTarget.open && isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}><summary className="model-picker"><Logo small /><span><small>{t("localModel")}</small>{status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}</span><ChevronIcon /></summary><div className="model-menu-popover"><strong>{t("installedModels")}</strong>{catalog?.models.filter((model) => model.installed && model.installedPath).map((model) => <div className="model-menu-item" key={model.id}><button className="model-menu-option" disabled={Boolean(removingModelId || activeDownload || activeRequest) || status.phase === "starting" || status.phase === "stopping"} onClick={() => void selectModelFromChat(model)}><span><b>{model.name}</b><small>{model.baseModelName} · {formatBytes(model.sizeBytes, locale)} · {model.contextSize / 1024}K</small></span><em>{status.phase === "ready" && status.modelName === model.filename ? t("running") : t("start")}</em></button><ModelLineage model={model} locale={locale} showBase={false} /></div>)}{!catalog?.models.some((model) => model.installed && model.installedPath) && <p>{t("noInstalledModels")}</p>}{status.detail && status.phase === "error" && <p className="model-menu-error">{status.detail.startsWith("PORT_IN_USE:") ? t("portBusy") : status.detail}</p>}<div className="model-menu-actions">{status.phase === "ready" && <button onClick={() => { modelMenu.current?.removeAttribute("open"); void stopServer(); }} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}<button onClick={() => { modelMenu.current?.removeAttribute("open"); setView("models"); }}>{t("manageModels")}</button></div></div></details>{chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}<details className="status-menu"><summary className={`status ${status.phase}`}><i /><span>{phaseLabel}</span><ChevronIcon /></summary><div className="status-popover"><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} /><InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} /><InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} /><InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} /><InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} />{status.phase === "ready" && <button className="stop-inline" onClick={stopServer} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}</div></details></header>
+          {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
           <div className={`conversation ${messages.length === 0 ? "is-empty" : ""}`}>
             {messages.length === 0 ? <div className="welcome"><Logo /><h1>{emptyChatTitle}</h1>{canStart ? <button disabled={!canStart} onClick={() => void startServer()}>{t("start")}</button> : !modelConfigured && <button onClick={() => setView("models")}>{t("openModels")}</button>}</div> : messages.map((message) => {
               const sources = ephemeralSources[message.id] ?? message.sources;
@@ -1151,6 +1152,7 @@ export default function App() {
         </div>}
         {view === "models" && <div className="content-page">
           <header className="page-heading"><div><h1>{t("modelsTitle")}</h1></div><div className={`status ${status.phase}`}><i /><span>{phaseLabel}</span></div></header>
+          {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
           <div className="system-strip"><div><small>{t("system")}</small><strong>{systemInfo?.chip ?? "—"}</strong><span>{systemInfo?.architecture ?? "—"} · macOS {systemInfo?.macosVersion ?? "—"}</span></div><div><small>{t("memory")}</small><strong>{formatBytes(systemInfo?.memoryBytes ?? 0, locale)}</strong></div><div><small>{t("disk")}</small><strong>{formatBytes(systemInfo?.freeDiskBytes ?? 0, locale)}</strong></div></div>
           {customModelSelected ? <section className="quick-start"><div><h2>{t("advancedSetup")}</h2><strong>{fileName(modelPath)}</strong></div><div className="quick-start-actions">{status.phase === "ready" ? <><button className="primary" onClick={() => setView("chat")}>{t("openChat")}</button><button className="quiet" onClick={() => void stopServer()} disabled={Boolean(activeRequest)}>{t("stopModel")}</button></> : <button className="primary" disabled={!canStart} onClick={() => void startServer()}>{status.phase === "starting" ? t("starting") : t("start")}</button>}</div></section> : quickStartModel && <section className="quick-start"><div><h2>{t("firstRunTitle")}</h2><strong>{quickStartModel.name}</strong><ModelLineage model={quickStartModel} locale={locale} /></div><div className="quick-start-actions">{status.phase === "ready" ? <><button className="primary" onClick={() => setView("chat")}>{t("openChat")}</button><button className="quiet" onClick={() => void stopServer()} disabled={Boolean(activeRequest)}>{t("stopModel")}</button></> : !quickStartModel.installed ? <button className="primary" disabled={modelActionsLocked} onClick={() => void installManagedModel(quickStartModel)}>{downloadProgress[quickStartModel.id]?.phase === "paused" ? t("resume") : t("install")}</button> : modelPath !== quickStartModel.installedPath ? <button className="primary" disabled={modelActionsLocked} onClick={() => useManagedModel(quickStartModel)}>{t("useModel")}</button> : <button className="primary" disabled={!canStart} onClick={() => void startServer()}>{status.phase === "starting" ? t("starting") : t("start")}</button>}</div></section>}
           {!customModelSelected && quickStartModel && activeDownload === quickStartModel.id && <div className="quick-progress" role="status"><span>{t("downloading")} {downloadProgress[quickStartModel.id]?.totalBytes ? Math.round((downloadProgress[quickStartModel.id].downloadedBytes / downloadProgress[quickStartModel.id].totalBytes) * 100) : 0}%</span><progress max="100" value={downloadProgress[quickStartModel.id]?.totalBytes ? (downloadProgress[quickStartModel.id].downloadedBytes / downloadProgress[quickStartModel.id].totalBytes) * 100 : 0} /><button onClick={() => void pauseDownload(quickStartModel.id)}>{t("pause")}</button><button onClick={() => void cancelDownload(quickStartModel.id)}>{t("cancel")}</button></div>}
@@ -1174,7 +1176,7 @@ export default function App() {
             {installError && <p className="status-detail" role="alert">{installError}</p>}
           </section>
           <details className="manual-setup"><summary>{t("advancedSetup")}</summary><section className="settings-form"><FileField label={t("runtime")} value={runtimePath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("runtime")} /><FileField label={t("model")} value={modelPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("model")} /><FileField label={t("projector")} value={projectorPath} empty={t("notSelected")} choose={t("choose")} disabled={modelActionsLocked} onChoose={() => chooseFile("projector")} /><div className="field-row"><label>{t("context")}<select value={contextSize} onChange={(event) => setContextSize(Number(event.target.value))} disabled={modelActionsLocked}><option value={4096}>4K</option><option value={8192}>8K</option><option value={16384}>16K</option><option value={32768}>32K</option></select></label><label>{t("port")}<input type="number" min={1024} max={65535} value={port} onChange={(event) => setPort(Number(event.target.value))} disabled={modelActionsLocked} /></label></div><div className="compatibility-note"><strong>{t("compatibleNote")}</strong><span>{t("manualNote")}</span></div></section></details>
-          {status.detail && <p className="status-detail model-status">{status.detail}</p>}{(status.phase === "ready" || status.phase === "stopping") && <div className="form-actions model-start"><button className="primary stop" onClick={stopServer} disabled={status.phase === "stopping"}>{t("stop")}</button></div>}
+          {status.detail && <p className="status-detail model-status">{status.detail.startsWith("PORT_IN_USE:") ? t("portBusy") : status.detail}</p>}{(status.phase === "ready" || status.phase === "stopping") && <div className="form-actions model-start"><button className="primary stop" onClick={stopServer} disabled={status.phase === "stopping"}>{t("stop")}</button></div>}
         </div>}
         {view === "diagnostics" && <div className="content-page narrow">
           <header className="page-heading"><div><h1>{t("diagnostics")}</h1><p>{t("debugPrivacy")}</p></div><button className="primary" onClick={copyDiagnosticReport}>{reportCopied ? t("reportCopied") : t("copyReport")}</button></header>
@@ -1245,4 +1247,24 @@ function ModelLineage({ model, locale, showBase = true }: { model: CatalogModel;
     <ExternalLink href={model.bonsaiUrl} ariaLabel={`${translate(locale, "viewOnHuggingFace")}: ${model.name}`}>Bonsai <ExternalIcon /></ExternalLink>
     <ExternalLink href={model.baseModelUrl} ariaLabel={`${translate(locale, "viewOnHuggingFace")}: ${model.baseModelName}`}>Qwen <ExternalIcon /></ExternalLink>
   </div>;
+}
+
+function PortConflict({ port, locale, onApply }: { port: number; locale: Locale; onApply: (port: number) => void }) {
+  const [value, setValue] = useState(String(port));
+  const [invalid, setInvalid] = useState(false);
+  const t = (key: TranslationKey) => translate(locale, key);
+  return <form className="port-conflict" role="alert" onSubmit={(event) => {
+    event.preventDefault();
+    const next = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isInteger(next) || next < 1024 || next > 65535 || next === port) {
+      setInvalid(true);
+      return;
+    }
+    onApply(next);
+  }}>
+    <p>{t("portBusy")}</p>
+    <label>{t("port")} <input type="number" min={1024} max={65535} value={value} onChange={(event) => { setValue(event.target.value); setInvalid(false); }} /></label>
+    <button type="submit">{t("applyPort")}</button>
+    {invalid && <span>{t("invalidPort")}</span>}
+  </form>;
 }

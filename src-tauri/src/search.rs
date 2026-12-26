@@ -8,7 +8,7 @@ use tauri::{AppHandle, State};
 
 const BRAVE_ENDPOINT: &str = "https://api.search.brave.com/res/v1/web/search";
 const TAVILY_ENDPOINT: &str = "https://api.tavily.com/search";
-const KEYCHAIN_SERVICE: &str = "com.bonsai.desktop.brave-search";
+const KEYCHAIN_SERVICE: &str = "io.github.kostyamops.bonsai-local.brave-search";
 const KEYCHAIN_ACCOUNT: &str = "api-key";
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 

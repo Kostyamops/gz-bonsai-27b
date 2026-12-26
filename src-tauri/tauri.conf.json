@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "GZ Bonsai 27B",
+  "productName": "Bonsai Local",
   "version": "0.6.6",
-  "identifier": "com.bonsai.desktop",
+  "identifier": "io.github.kostyamops.bonsai-local",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "GZ Bonsai 27B",
+        "title": "Bonsai Local",
         "width": 1180,
         "height": 820,
         "minWidth": 820,
@@ -38,10 +38,9 @@
     "resources": ["runtime/"],
     "copyright": "© 2026 Gennadiy Zakharov",
     "shortDescription": "Простой локальный запуск моделей Bonsai",
-    "longDescription": "GZ Bonsai 27B помогает выбрать, запустить и использовать модели PrismML локально на Mac.",
+    "longDescription": "Bonsai Local помогает выбрать, запустить и использовать модели PrismML локально на Mac.",
     "macOS": {
       "minimumSystemVersion": "13.0",
-      "signingIdentity": "Developer ID Application: Gennadiy Zakharov (BN3D9H4C7J)",
       "hardenedRuntime": true
     }
   }

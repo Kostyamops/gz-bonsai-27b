@@ -1,5 +1,5 @@
 <p align="center"><img src="src-tauri/icons/icon.png" width="112" alt="GZ Bonsai 27B" /></p>
-<h1 align="center">GZ Bonsai 27B</h1>
+<h1 align="center">Bonsai Local</h1>
 <p align="center">Простое открытое macOS-приложение для приватного запуска моделей Bonsai на своём Mac.</p>
 <p align="center">
   <a href="https://github.com/globa-me/gz-bonsai-27b/releases/tag/v0.6.6"><img alt="Release 0.6.6" src="https://img.shields.io/badge/stable-0.6.6-2f6949" /></a>
@@ -9,9 +9,13 @@
 
 ![Интерфейс GZ Bonsai 27B](docs/images/app-overview.png)
 
-## Скачать
+Bonsai Local — форк [GZ Bonsai 27B](https://github.com/globa-me/gz-bonsai-27b) от Геннадия Захарова. Исходная лицензия MIT сохранена. Сборка форка использует отдельный идентификатор приложения, каталог данных и сервис Keychain. История и настройки оригинала автоматически не переносятся.
+
+## Скачать оригинальную сборку
 
 [Скачать GZ Bonsai 27B 0.6.6 для Apple Silicon](https://github.com/globa-me/gz-bonsai-27b/releases/download/v0.6.6/GZ-Bonsai-27B-0.6.6-arm64-G2.dmg) — DMG с подписью Developer ID Application от G2 и нотарификацией Apple (перевыпуск 2 октября 2026). Перетащите приложение в папку Applications и работайте на здоровье :-).
+
+Изоляция данных и проверка порта описаны в [B01](docs/b01-fork-isolation.md). Для сборки форка см. [разработку](docs/development.md). Ссылка выше ведёт на оригинальный релиз.
 
 Совместимый runtime уже находится внутри приложения. Откройте «Модели», скачайте выбранный вариант и запустите локальный чат.
 

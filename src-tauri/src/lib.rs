@@ -28,6 +28,7 @@ const HEALTH_ATTEMPTS: usize = 180;
 struct ManagedServer {
     child: Option<Child>,
     watchdog: Option<StdChild>,
+    instance_id: Option<String>,
     status: ServerStatus,
 }
 
@@ -294,12 +295,19 @@ fn validate_config(config: &StartConfig) -> Result<(PathBuf, PathBuf, Option<Pat
     Ok((runtime, model, projector))
 }
 
-fn server_args(config: &StartConfig, model: &Path, projector: Option<&Path>) -> Vec<String> {
+fn server_args(
+    config: &StartConfig,
+    model: &Path,
+    projector: Option<&Path>,
+    instance_id: &str,
+) -> Vec<String> {
     let mut args = vec![
         "--host".into(),
         HOST.into(),
         "--port".into(),
         config.port.to_string(),
+        "--alias".into(),
+        instance_id.into(),
         "-m".into(),
         model.display().to_string(),
         "-c".into(),
@@ -312,6 +320,31 @@ fn server_args(config: &StartConfig, model: &Path, projector: Option<&Path>) -> 
         args.push(projector.display().to_string());
     }
     args
+}
+
+fn new_instance_id() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    getrandom::getrandom(&mut bytes)
+        .map_err(|error| format!("Could not identify server instance: {error}"))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn matches_instance(models: &serde_json::Value, instance_id: &str) -> bool {
+    models["data"].as_array().is_some_and(|items| {
+        items
+            .iter()
+            .any(|item| item["id"].as_str() == Some(instance_id))
+    })
+}
+
+fn bind_probe(address: SocketAddr) -> Result<TcpListener, String> {
+    TcpListener::bind(address).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AddrInUse {
+            format!("PORT_IN_USE:{}", address.port())
+        } else {
+            format!("Could not bind port {}: {error}", address.port())
+        }
+    })
 }
 
 fn emit_status(app: &AppHandle, status: &ServerStatus) {
@@ -391,8 +424,11 @@ async fn start_server(
         disarm_server_watchdog(&mut managed);
     }
     let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), config.port);
-    TcpListener::bind(address)
-        .map_err(|error| format!("Port {} is unavailable: {error}", config.port))?;
+    // Release the probe before spawning. The per-launch alias below also
+    // verifies ownership after startup, covering a bind race.
+    let probe = bind_probe(address)?;
+    let instance_id = new_instance_id()?;
+    drop(probe);
 
     managed.status = ServerStatus {
         phase: ServerPhase::Starting,
@@ -427,7 +463,7 @@ async fn start_server(
         )),
     );
 
-    let args = server_args(&config, &model, projector.as_deref());
+    let args = server_args(&config, &model, projector.as_deref(), &instance_id);
     let _ = app.emit(
         "server-log",
         format!(
@@ -471,6 +507,7 @@ async fn start_server(
     }
     managed.child = Some(child);
     managed.watchdog = watchdog;
+    managed.instance_id = Some(instance_id.clone());
     drop(managed);
 
     let health_url = format!("http://{HOST}:{}/health", config.port);
@@ -478,6 +515,9 @@ async fn start_server(
         tokio::time::sleep(Duration::from_secs(1)).await;
         {
             let mut managed = state.server.lock().await;
+            if managed.instance_id.as_deref() != Some(&instance_id) {
+                return Err("Server stopped during startup".into());
+            }
             if let Some(child) = managed.child.as_mut() {
                 if let Some(exit) = child.try_wait().map_err(|error| error.to_string())? {
                     managed.child = None;
@@ -499,15 +539,40 @@ async fn start_server(
                 }
             }
         }
-        if state
+        let healthy = state
             .client
             .get(&health_url)
             .timeout(Duration::from_secs(2))
             .send()
             .await
-            .is_ok_and(|response| response.status().is_success())
-        {
+            .is_ok_and(|response| response.status().is_success());
+        let owned = if healthy {
+            match state
+                .client
+                .get(format!("http://{HOST}:{}/v1/models", config.port))
+                .timeout(Duration::from_secs(2))
+                .send()
+                .await
+            {
+                Ok(response) if response.status().is_success() => response
+                    .json::<serde_json::Value>()
+                    .await
+                    .is_ok_and(|models| matches_instance(&models, &instance_id)),
+                _ => false,
+            }
+        } else {
+            false
+        };
+        if owned {
             let mut managed = state.server.lock().await;
+            if managed.instance_id.as_deref() != Some(&instance_id)
+                || !managed
+                    .child
+                    .as_mut()
+                    .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+            {
+                return Err("Server stopped during startup".into());
+            }
             let memory_bytes = managed
                 .child
                 .as_ref()
@@ -531,11 +596,15 @@ async fn start_server(
     }
 
     let mut managed = state.server.lock().await;
+    if managed.instance_id.as_deref() != Some(&instance_id) {
+        return Err("Server stopped during startup".into());
+    }
     if let Some(mut child) = managed.child.take() {
         let _ = child.kill().await;
         let _ = child.wait().await;
     }
     disarm_server_watchdog(&mut managed);
+    managed.instance_id = None;
     managed.status = ServerStatus {
         phase: ServerPhase::Error,
         port: config.port,
@@ -565,6 +634,7 @@ async fn stop_server(app: AppHandle, state: State<'_, AppState>) -> Result<Serve
         let _ = child.wait().await;
     }
     disarm_server_watchdog(&mut managed);
+    managed.instance_id = None;
     managed.status = ServerStatus {
         phase: ServerPhase::Stopped,
         port: managed.status.port,
@@ -585,6 +655,7 @@ async fn server_status(state: State<'_, AppState>) -> Result<ServerStatus, Strin
         if let Some(exit) = child.try_wait().map_err(|error| error.to_string())? {
             managed.child = None;
             disarm_server_watchdog(&mut managed);
+            managed.instance_id = None;
             managed.status.phase = ServerPhase::Error;
             managed.status.detail = Some(format!("llama-server exited: {exit}"));
             managed.status.memory_bytes = None;
@@ -700,18 +771,23 @@ async fn stream_chat(
     state: State<'_, AppState>,
     request: ChatRequest,
 ) -> Result<Option<ChatMetrics>, String> {
-    let bonsai2 = {
+    let (bonsai2, instance_id) = {
         let managed = state.server.lock().await;
         if !matches!(managed.status.phase, ServerPhase::Ready)
             || managed.status.port != request.port
         {
             return Err("The local model is not ready".into());
         }
-        managed
+        let bonsai2 = managed
             .status
             .model_name
             .as_deref()
-            .is_some_and(|name| name.starts_with("Ternary-Bonsai-2-27B-"))
+            .is_some_and(|name| name.starts_with("Ternary-Bonsai-2-27B-"));
+        let instance_id = managed
+            .instance_id
+            .clone()
+            .ok_or("The local model is not ready")?;
+        (bonsai2, instance_id)
     };
     let mut requests = state.chat_requests.lock().await;
     let was_cancelled = requests.pending_cancel.remove(&request.request_id);
@@ -721,7 +797,8 @@ async fn stream_chat(
         .insert(request.request_id.clone(), cancel_sender);
     drop(requests);
     let request_id = request.request_id.clone();
-    let result = stream_chat_inner(app, &state, request, cancel_receiver, bonsai2).await;
+    let result =
+        stream_chat_inner(app, &state, request, cancel_receiver, bonsai2, &instance_id).await;
     state.chat_requests.lock().await.active.remove(&request_id);
     result
 }
@@ -776,18 +853,21 @@ async fn stream_chat_inner(
     request: ChatRequest,
     mut cancelled: watch::Receiver<bool>,
     bonsai2: bool,
+    instance_id: &str,
 ) -> Result<Option<ChatMetrics>, String> {
     if *cancelled.borrow() {
         return Err("CHAT_CANCELLED".into());
     }
     let started_at = Instant::now();
+    let mut payload = chat_completion_payload(&request, bonsai2);
+    payload["model"] = json!(instance_id);
     let response_future = state
         .client
         .post(format!(
             "http://{HOST}:{}/v1/chat/completions",
             request.port
         ))
-        .json(&chat_completion_payload(&request, bonsai2))
+        .json(&payload)
         .send();
     let response = tokio::select! {
         response = response_future => response.map_err(|error| format!("Chat request failed: {error}"))?,
@@ -871,7 +951,7 @@ async fn stream_chat_inner(
         return Ok(None);
     }
     let elapsed_ms = started_at.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-    let tokens_per_second = tokens_per_second.unwrap_or_else(|| {
+    let tokens_per_second = tokens_per_second.unwrap_or({
         if elapsed_ms == 0 {
             0.0
         } else {
@@ -890,7 +970,7 @@ async fn stream_chat_inner(
 
 pub fn run() {
     let http_client = reqwest::Client::builder()
-        .user_agent(format!("GZ-Bonsai-27B/{}", env!("CARGO_PKG_VERSION")))
+        .user_agent(format!("Bonsai-Local/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .expect("could not create HTTP client");
     tauri::Builder::default()
@@ -959,6 +1039,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn occupied_port_is_reported_without_touching_the_listener() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        assert_eq!(
+            bind_probe(address).unwrap_err(),
+            format!("PORT_IN_USE:{}", address.port())
+        );
+        assert!(listener.local_addr().is_ok());
+    }
+
+    #[test]
+    fn only_our_launch_alias_is_accepted() {
+        let id = new_instance_id().unwrap();
+        assert_ne!(id, new_instance_id().unwrap());
+        assert!(matches_instance(&json!({"data": [{"id": id}]}), &id));
+        assert!(!matches_instance(&json!({"data": [{"id": "other"}]}), &id));
+        assert!(!matches_instance(&json!({"data": []}), &id));
+    }
+
+    #[test]
     fn stops_long_identical_loops_without_flagging_numbered_items() {
         let repeated = "Сигнализация: назови первый и последний маркеры документа. ";
         assert!(has_repeated_tail(&repeated.repeat(6), None));
@@ -979,7 +1079,7 @@ mod tests {
             port: 8080,
             context_size: 8192,
         };
-        let args = server_args(&config, Path::new("/tmp/model.gguf"), None);
+        let args = server_args(&config, Path::new("/tmp/model.gguf"), None, "test-instance");
         assert!(args.windows(2).any(|pair| pair == ["--host", "127.0.0.1"]));
         assert!(!args.iter().any(|argument| argument == "0.0.0.0"));
     }
@@ -997,6 +1097,7 @@ mod tests {
             &config,
             Path::new("/tmp/model.gguf"),
             Some(Path::new("/tmp/mmproj.gguf")),
+            "test-instance",
         );
         assert!(args
             .windows(2)

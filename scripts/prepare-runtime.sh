@@ -5,7 +5,7 @@ VERSION="prism-b10709-9a9394a"
 ARCHIVE="llama-${VERSION}-bin-macos-arm64.tar.gz"
 EXPECTED_SHA="f9cdf245fb7b832f1996dd776b321d4ae1f23b6d88c380100f636742c3a980ff"
 URL="https://github.com/PrismML-Eng/llama.cpp/releases/download/${VERSION}/${ARCHIVE}"
-SIGNING_IDENTITY="${BONSAI_SIGNING_IDENTITY:-Developer ID Application: Gennadiy Zakharov (BN3D9H4C7J)}"
+SIGNING_IDENTITY="${BONSAI_SIGNING_IDENTITY:--}"
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_DIR=$(dirname "$SCRIPT_DIR")
 TARGET="$PROJECT_DIR/src-tauri/runtime/$VERSION"
@@ -24,12 +24,20 @@ SOURCE="$TEMP_DIR/$VERSION"
 mkdir -p "$TARGET"
 cp -a "$SOURCE/llama-server" "$SOURCE"/lib*.dylib "$SOURCE/LICENSE" "$TARGET/"
 
+sign_runtime_file() {
+  if [ "$SIGNING_IDENTITY" = "-" ]; then
+    codesign --force --options runtime --sign - "$1"
+  else
+    codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$1"
+  fi
+}
+
 for file in "$TARGET"/*.dylib; do
   if [ -f "$file" ] && [ ! -L "$file" ]; then
-    codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$file"
+    sign_runtime_file "$file"
   fi
 done
-codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$TARGET/llama-server"
+sign_runtime_file "$TARGET/llama-server"
 
 find "$TARGET" -maxdepth 1 -type f -print0 | while IFS= read -r -d '' file; do
   if file "$file" | grep -q 'Mach-O'; then

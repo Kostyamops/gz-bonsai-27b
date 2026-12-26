@@ -41,7 +41,7 @@ export interface ChatSession {
   ragDocumentIds?: string[];
 }
 
-const databaseName = "gz-bonsai-27b";
+const databaseName = "bonsai-local";
 const storeName = "workspace";
 const workspaceKey = "chats-v1";
 

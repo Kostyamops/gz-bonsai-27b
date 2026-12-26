@@ -13,7 +13,7 @@ vi.mock('./chatStore', async (original) => ({ ...await original<typeof import('.
 Object.defineProperty(window, '__TAURI_INTERNALS__', { value: {}, configurable: true });
 Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {value: function () { this.setAttribute('open',''); }, configurable:true});
 const { default: App } = await import('./App');
-const key = 'bonsai-desktop-settings-v1';
+const key = 'bonsai-local-settings-v1';
 const root = '/test/data/managed/models';
 const model = (id: string, name: string, installed = true) => ({
   id, name, filename: `${id}.gguf`, description: '', baseModelName: 'Qwen', baseModelUrl: 'https://huggingface.co/Qwen', bonsaiUrl: 'https://huggingface.co/prism-ml', sizeBytes: 1000, estimatedMemoryBytes: 8 * 1024 ** 3, contextSize: 4096,
@@ -67,6 +67,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('rendered model management', () => {
+  it('lets the user change a busy port without stopping another process', async () => {
+    await ready();
+    ipc.invoke.mockImplementationOnce(async () => { throw 'PORT_IN_USE:18081'; });
+    await user.click(screen.getByRole('button', { name: 'Запустить модель' }));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(/Порт занят другим процессом/)).toBeTruthy();
+    const portInput = within(alert).getByRole('spinbutton');
+    await user.clear(portInput);
+    await user.type(portInput, '18082');
+    await user.click(within(alert).getByRole('button', { name: 'Сохранить порт' }));
+    await waitFor(() => expect(settings().port).toBe(18082));
+    expect(ipc.invoke.mock.calls.some(([command]) => command === 'stop_server')).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
   it('deletes the selected and then the last installed model without selecting another', async () => {
     await ready(); await openModels();
     await remove('Model A');
@@ -152,7 +166,7 @@ describe('rendered model management', () => {
 
 describe('rendered navigation and chat history', () => {
   it.each(['null', '[]', '{"locale":"bad","modelPath":123,"port":0}'])('recovers from invalid stored settings: %s', async (value) => {
-    localStorage.setItem(key, value); await ready(); expect(document.querySelector('.app-shell')).toBeTruthy(); expect(settings().port).toBe(8080);
+    localStorage.setItem(key, value); await ready(); expect(document.querySelector('.app-shell')).toBeTruthy(); expect(settings().port).toBe(18081);
   });
   it('keeps working when settings storage rejects writes', async () => {
     vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('Quota exceeded');});

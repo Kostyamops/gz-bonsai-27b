@@ -727,6 +727,17 @@ fn ensure_removal_allowed(
 }
 
 async fn remove_model_files(root: &Path, model: ModelDefinition) -> Result<(), String> {
+    // Never follow a redirected managed directory into another app's data.
+    for parent in [root.to_path_buf(), root.join("models")] {
+        match fs::symlink_metadata(&parent).await {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err("Managed model storage must be a regular directory".into());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(format!("Could not inspect model storage: {error}")),
+        }
+    }
     let directory = root.join("models").join(model.id);
     match fs::symlink_metadata(&directory).await {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
@@ -794,6 +805,22 @@ mod tests {
         assert!(other.join("keep.gguf").exists());
         assert!(root.join("chats.json").exists());
         remove_model_files(&root, MODELS[0]).await.unwrap();
+        fs::remove_dir_all(root).await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn removal_rejects_redirected_model_storage() {
+        let root = removal_fixture();
+        let external = root.join("external");
+        let model = external.join(MODELS[0].id);
+        fs::create_dir_all(&model).await.unwrap();
+        fs::write(model.join("keep.gguf"), b"keep").await.unwrap();
+        let managed = root.join("managed");
+        fs::create_dir_all(&managed).await.unwrap();
+        std::os::unix::fs::symlink(&external, managed.join("models")).unwrap();
+        assert!(remove_model_files(&managed, MODELS[0]).await.is_err());
+        assert!(model.join("keep.gguf").exists());
         fs::remove_dir_all(root).await.unwrap();
     }
 
