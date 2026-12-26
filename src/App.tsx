@@ -29,6 +29,8 @@ import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
 import { IconButton, ConfirmDialog, EmptyState } from "./ui";
 import { ShellNavigation } from "./layout/ShellNavigation";
+import { ModelPicker } from "./chat/ModelPicker";
+import { ChatHeader } from "./chat/ChatHeader";
 import { applyTheme, readTheme } from "./theme";
 import { SettingsMenu, type SettingsPage } from "./SettingsMenu";
 import { contextFor, MAX_CONTEXT, readContextPreferences, type ContextPreferences } from "./modelContext";
@@ -307,29 +309,11 @@ export default function App() {
   const removingModel = useRef(false);
   const [removingModelId, setRemovingModelId] = useState<string | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
-  const modelMenu = useRef<HTMLDetailsElement | null>(null);
   const modelSwitching = useRef(false);
   useEffect(() => {
     try { window.localStorage.setItem("bonsai-local-sidebar-collapsed", String(sidebarCollapsed)); }
     catch { /* Window storage may be unavailable; the toggle still works. */ }
   }, [sidebarCollapsed]);
-  useEffect(() => {
-    const closeOnOutsideClick = (event: PointerEvent) => {
-      if (modelMenu.current && !modelMenu.current.contains(event.target as Node)) modelMenu.current.open = false;
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && modelMenu.current?.open) {
-        modelMenu.current.open = false;
-        modelMenu.current.querySelector("summary")?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, []);
   const t = (key: Parameters<typeof translate>[1]) => translate(locale, key);
   function runtimeDetail(detail: string) {
     const limit = detail.match(/CONTEXT_LIMIT:(\d+)/);
@@ -877,7 +861,6 @@ export default function App() {
   async function selectModelFromChat(model: CatalogModel) {
     const selectedRuntime = model.runtimePath ?? catalog?.runtimePath;
     if (removingModel.current || activeDownload || externalVerifying.current || !model.installedPath || !selectedRuntime || modelSwitching.current || activeRequest || status.phase === "starting" || status.phase === "stopping") return;
-    modelMenu.current?.removeAttribute("open");
     const alreadyRunning = status.phase === "ready" && status.modelName === model.filename && modelPath === model.installedPath;
     if (alreadyRunning) return;
     modelSwitching.current = true;
@@ -1497,7 +1480,24 @@ export default function App() {
         {sidebarCollapsed && <div className="collapsed-controls"><IconButton ref={sidebarShowButton} icon="panel" label={t("showSidebar")} onClick={() => toggleSidebar(false)} /><SettingsMenu compact theme={theme} onTheme={setTheme} locale={locale} onLocale={setLocale} onNavigate={navigateSettings} /></div>}
         {isDraggingFiles && <div className="drop-overlay" role="status" aria-live="polite"><FileIcon /><strong>{t("dropFiles")}</strong><span>{t("dropFilesHint")}</span></div>}
         {view === "chat" && <div className="chat-view">
-          <header className="pane-bar"><details className="model-menu" ref={modelMenu} onToggle={(event) => { if (event.currentTarget.open && isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}><summary className="model-picker"><Logo small /><span><small>{t("localModel")}</small>{status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}</span><ChevronIcon /></summary><div className="model-menu-popover"><strong>{t("installedModels")}</strong>{[...(catalog?.models.filter((model) => model.installed && model.installedPath) ?? []), ...externalProfiles.map(externalChatModel)].map((model: CatalogModel) => <div className="model-menu-item" key={model.id}><button className="model-menu-option" disabled={Boolean(removingModelId || activeDownload || activeRequest) || status.phase === "starting" || status.phase === "stopping"} onClick={() => void selectModelFromChat(model)}><span><b>{model.name}</b><small>{model.baseModelName} · {formatBytes(model.sizeBytes, locale)} · {model.contextSize / 1024}K</small></span><em>{status.phase === "ready" && status.modelName === model.filename ? t("running") : t("start")}</em></button><ModelLineage model={model} locale={locale} showBase={false} /></div>)}{!catalog?.models.some((model) => model.installed && model.installedPath) && !externalProfiles.length && <p>{t("noInstalledModels")}</p>}{status.detail && status.phase === "error" && <p className="model-menu-error">{runtimeDetail(status.detail)}</p>}<div className="model-menu-actions">{status.phase === "ready" && <button onClick={() => { modelMenu.current?.removeAttribute("open"); void stopServer(); }} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}<button onClick={() => { modelMenu.current?.removeAttribute("open"); setView("models"); }}>{t("manageModels")}</button></div></div></details>{chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}<details className="status-menu"><summary className={`status ${status.phase}`}><i /><span>{phaseLabel}</span><ChevronIcon /></summary><div className="status-popover"><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} /><InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} /><InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} /><InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} /><InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} />{status.phase === "ready" && <button className="stop-inline" onClick={stopServer} disabled={Boolean(activeRequest)}>{t("stopModel")}</button>}</div></details></header>
+          <ChatHeader title={activeChat?.title ?? t("untitledChat")}>
+            {chatMetrics && <details className="chat-statistics"><summary>{formatCount(chatMetrics.totalTokens, locale)} {t("tokensShort")} · {formatSpeed(chatMetrics.tokensPerSecond, locale)} {t("tokensPerSecond")}</summary><div><InfoRow label={t("responses")} value={formatCount(chatMetrics.responses, locale)} /><InfoRow label={t("promptTokens")} value={formatCount(chatMetrics.promptTokens, locale)} /><InfoRow label={t("outputTokens")} value={formatCount(chatMetrics.completionTokens, locale)} /><InfoRow label={t("totalTokens")} value={formatCount(chatMetrics.totalTokens, locale)} /><InfoRow label={t("averageSpeed")} value={`${formatSpeed(chatMetrics.tokensPerSecond, locale)} ${t("tokensPerSecond")}`} /><InfoRow label={t("totalTime")} value={formatDuration(chatMetrics.elapsedMs, locale)} /></div></details>}
+            <ModelPicker locale={locale} name={status.phase === "ready" || status.phase === "starting" || status.phase === "stopping" ? status.modelName ?? t("notSelected") : modelPath ? fileName(modelPath) : t("notSelected")}
+              phase={status.phase} phaseLabel={phaseLabel}
+              models={[...(catalog?.models.filter((model) => model.installed && model.installedPath) ?? []), ...externalProfiles.map(externalChatModel)]}
+              current={status.modelName} locked={Boolean(removingModelId || activeDownload || activeRequest || ragBusy || externalBusy) || status.phase === "starting" || status.phase === "stopping"}
+              onOpen={() => { if (isTauri) void refreshCatalog().catch((error) => setInstallError(String(error))); }}
+              onSelect={(model) => void selectModelFromChat(model)} onStart={canStart ? () => void startServer() : undefined}
+              onStop={() => void stopServer()} onCatalog={() => setView("models")}
+              formatSize={(bytes) => formatBytes(bytes, locale)}
+              lineage={(model) => <ModelLineage model={model} locale={locale} showBase={false} />}
+              error={status.detail && status.phase === "error" ? runtimeDetail(status.detail) : undefined}
+              details={<><InfoRow label={t("currentModel")} value={status.modelName ?? (modelPath ? fileName(modelPath) : t("notSelected"))} />
+                <InfoRow label={t("backend")} value={status.backend?.includes("llama.cpp · Metal") ? t("metalBackend") : (status.backend ?? t("metalBackend"))} />
+                <InfoRow label={t("processMemory")} value={status.memoryBytes ? formatBytes(status.memoryBytes, locale) : "—"} />
+                <InfoRow label={t("context")} value={status.contextSize ? `${Math.round(status.contextSize / 1024)}K` : "—"} />
+                <InfoRow label="Endpoint" value={`127.0.0.1:${status.port}`} /></>} />
+          </ChatHeader>
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}
           {modelPath && <details className="chat-context-settings"><summary>{t("context")} · {contextSize} {t("contextTokens")}</summary><ContextSettings key={`${selectedContextKey}-chat-${contextSize}-${automaticContext}`} locale={locale} selected={contextSize} automatic={automaticContext} limit={contextLimit} active={status.phase === "ready" ? status.contextSize : null} disabled={Boolean(activeRequest || ragBusy || externalBusy || activeDownload || removingModelId) || status.phase === "starting" || status.phase === "stopping"} onApply={applyContext} onRestore={status.phase === "error" && lastWorkingContexts.current[selectedContextKey] ? restoreContext : undefined} /></details>}
           <ItmoPanel locale={locale} available={isTauri} />

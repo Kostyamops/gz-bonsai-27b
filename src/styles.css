@@ -443,3 +443,19 @@ nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-wi
   .app-shell .pane-bar { padding-inline: var(--space-4); }
   .app-shell.sidebar-collapsed .pane-bar { padding-left: 104px; }
 }
+
+.chat-header-title { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: var(--font-control); font-weight: 600; }
+.chat-header-actions { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.app-shell .model-picker { display: inline-flex; gap: var(--space-2); max-width: min(340px, 42vw); border: 0; padding: var(--space-1) var(--space-2); color: var(--text); box-shadow: none; }
+.model-picker__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-model-panel { width: min(380px, calc(100vw - 48px)); display: grid; gap: var(--space-2); }
+.chat-model-panel p { margin: 0; overflow-wrap: anywhere; }
+.chat-model-panel .ui-row { gap: var(--space-2); }
+.chat-model-panel .ui-row__body { flex-basis: 130px; }
+.chat-model-panel .model-lineage { padding: 0; }
+.chat-model-panel .model-lineage a { color: var(--secondary); }
+.chat-model-details { display: grid; gap: var(--space-1); }
+.chat-model-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chat-model-error { color: var(--danger); }
+.chat-header-actions .chat-statistics { margin: 0; }
+.app-shell .model-picker > .ui-button__content { display: flex; flex-direction: row; align-items: center; gap: var(--space-2); white-space: normal; font-size: var(--font-control); }
