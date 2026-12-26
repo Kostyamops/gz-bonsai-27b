@@ -1,14 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="GZ Bonsai 27B">
-  <rect x="32" y="32" width="960" height="960" rx="220" fill="#286344"/>
-  <g fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M512 792V620M512 650 450 592M512 650l75-60M512 620V475M371 792h282"/>
-    <path d="M486 620C427 482 296 442 196 480c39 153 172 220 290 140Z"/>
-    <path d="M514 492c-58-121-5-235 117-293 91 99 77 241-117 293Z"/>
-    <path d="M548 620c76-140 213-177 293-136-36 151-169 214-293 136Z"/>
-  </g>
-  <g fill="#fff" font-family="Avenir Next Rounded, Avenir Next, Helvetica Neue, sans-serif" font-size="138" font-weight="600" text-anchor="middle">
-    <text x="350" y="594">G</text>
-    <text x="585" y="405">Z</text>
-    <text x="704" y="590">B</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Bonsai">
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="#20583d"/>
+  <g fill="#f3f5e9">
+    <path d="M473 796c36-57 50-115 40-180-8-56-31-91-22-153 5-35 22-70 51-103l26 14c-29 45-43 86-40 123 3 39 25 80 28 130 5 64-14 120-41 169z"/>
+    <path d="M523 635c-49-33-105-65-169-105l12-17c68 35 119 58 161 85zm20-69c48-35 107-73 172-126l13 17c-61 55-117 98-174 134z"/>
+    <path d="M175 541c19-48 61-78 111-79 26-40 83-54 123-28 40-6 81 20 94 59-42 32-89 48-144 45-61 24-132 23-184 3z"/>
+    <path d="M554 440c20-48 64-75 114-70 34-32 84-30 115-2 42 0 76 24 93 63-47 25-97 37-155 29-62 13-118 6-167-20z"/>
+    <path d="M371 336c16-38 49-62 88-65 16-39 51-62 94-59 35-27 79-19 107 11 42 3 76 28 90 65-42 27-91 42-144 38-54 25-110 23-157 11-27 5-55 5-78-1z"/>
+    <path d="M348 811c67-18 126-25 190-25 66 0 129 9 183 25-104 12-258 14-373 0z"/>
   </g>
 </svg>
