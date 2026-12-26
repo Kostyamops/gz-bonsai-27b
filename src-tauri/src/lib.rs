@@ -53,6 +53,12 @@ struct TokenizeRequest {
     text: String,
 }
 
+#[derive(Debug, Deserialize)]
+struct PromptTokenRequest {
+    port: u16,
+    messages: Vec<ChatMessage>,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ServerStatus {
@@ -106,6 +112,8 @@ struct ChatRequest {
     web_search: bool,
     #[serde(default)]
     allowed_repetitions: Option<u16>,
+    #[serde(default)]
+    max_tokens: Option<u32>,
 }
 
 #[derive(Clone, Serialize)]
@@ -914,6 +922,52 @@ async fn count_text_tokens(
 }
 
 #[tauri::command]
+async fn count_prompt_tokens(
+    state: State<'_, AppState>,
+    request: PromptTokenRequest,
+) -> Result<usize, String> {
+    let managed = state.server.lock().await;
+    if !matches!(managed.status.phase, ServerPhase::Ready) || managed.status.port != request.port {
+        return Err("The local model is not ready".into());
+    }
+    drop(managed);
+    let base = format!("http://{HOST}:{}", request.port);
+    let response: serde_json::Value = state
+        .client
+        .post(format!("{base}/apply-template"))
+        .timeout(Duration::from_secs(15))
+        .json(&json!({ "messages": request.messages }))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?
+        .error_for_status()
+        .map_err(|error| error.to_string())?
+        .json()
+        .await
+        .map_err(|error| error.to_string())?;
+    let prompt = response["prompt"]
+        .as_str()
+        .ok_or("Invalid template response")?;
+    let response: serde_json::Value = state
+        .client
+        .post(format!("{base}/tokenize"))
+        .timeout(Duration::from_secs(15))
+        .json(&json!({ "content": prompt, "add_special": true, "parse_special": true }))
+        .send()
+        .await
+        .map_err(|error| error.to_string())?
+        .error_for_status()
+        .map_err(|error| error.to_string())?
+        .json()
+        .await
+        .map_err(|error| error.to_string())?;
+    response["tokens"]
+        .as_array()
+        .map(Vec::len)
+        .ok_or_else(|| "Invalid token response".into())
+}
+
+#[tauri::command]
 async fn cancel_chat(state: State<'_, AppState>, request_id: String) -> Result<(), String> {
     let mut requests = state.chat_requests.lock().await;
     if let Some(sender) = requests.active.get(&request_id) {
@@ -934,6 +988,12 @@ async fn stream_chat(
     state: State<'_, AppState>,
     request: ChatRequest,
 ) -> Result<Option<ChatMetrics>, String> {
+    if request
+        .max_tokens
+        .is_some_and(|tokens| tokens == 0 || tokens > 262144)
+    {
+        return Err("Invalid response token limit".into());
+    }
     let (bonsai2, instance_id) = {
         let managed = state.server.lock().await;
         if !matches!(managed.status.phase, ServerPhase::Ready)
@@ -998,8 +1058,11 @@ fn chat_completion_payload(request: &ChatRequest, bonsai2: bool) -> serde_json::
         "temperature": if bonsai2 { if request.web_search { 0.7 } else { 1.0 } } else { 0.5 },
         "top_p": if bonsai2 { if request.web_search { 0.8 } else { 0.95 } } else { 0.85 },
         "top_k": 20,
-        "thinking_budget_tokens": if request.web_search { 0 } else { 512 }
+        "thinking_budget_tokens": if request.web_search { 0 } else { request.max_tokens.map_or(512, |tokens| 512.min(tokens / 2)) }
     });
+    if let Some(tokens) = request.max_tokens {
+        payload["max_tokens"] = json!(tokens);
+    }
     if bonsai2 {
         payload["min_p"] = json!(if request.web_search { 0.0 } else { 0.05 });
         payload["presence_penalty"] = json!(if request.web_search { 1.5 } else { 0.0 });
@@ -1157,6 +1220,7 @@ pub fn run() {
             stream_chat,
             cancel_chat,
             count_text_tokens,
+            count_prompt_tokens,
             external::inspect_external_folder,
             external::list_external_profiles,
             external::save_external_profile,
@@ -1323,6 +1387,7 @@ mod tests {
             }],
             web_search: true,
             allowed_repetitions: None,
+            max_tokens: None,
         };
         let web_payload = chat_completion_payload(&request, true);
         assert_eq!(web_payload["thinking_budget_tokens"], 0);

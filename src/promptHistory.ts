@@ -6,7 +6,7 @@ export function promptContent(message: ChatMessage, describeImages: string, incl
   if (!includeAttachments) return message.content;
   const text = [message.content, ...(message.attachments ?? [])
     .filter((attachment) => attachment.kind === "text")
-    .map((attachment) => `\n\n<attached_file name="${attachment.name}">\n${attachment.content}\n</attached_file>`)].join("").trim();
+    .map((attachment) => `\n\n<attached_file name="${attachment.name}">\n${attachment.content}\n</attached_file>`)].join("");
   const images = (message.attachments ?? []).filter((attachment) => attachment.kind === "image");
   return images.length
     ? [{ type: "text", text: text || describeImages }, ...images.map((attachment: Attachment) => ({ type: "image_url", image_url: { url: attachment.content } }))]

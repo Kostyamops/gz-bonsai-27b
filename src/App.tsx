@@ -10,7 +10,7 @@ import { MarkdownMessage } from "./MarkdownMessage";
 import { createChat, loadChats, normalizeChatTitle, renameChatSession, restoreAutoChatTitle, restoreInterruptedAnswers, saveChats, type Attachment, type ChatMessage, type ChatSession, type SearchSource } from "./chatStore";
 import { summarizeMetrics, type MessageMetrics } from "./chatMetrics";
 import { buildRagContext, groupDocumentSources, type RagDocument, type RagSearchHit } from "./rag";
-import { buildPromptHistory } from "./promptHistory";
+import { estimateTokens, planPrompt, type PromptBudget, type PromptSection } from "./promptBudget";
 import { boundedRepetitionCount } from "./repetition";
 import { createSaveQueue } from "./chatPersistence";
 import { resolveRuntimePath } from "./runtimeSelection";
@@ -234,6 +234,7 @@ export default function App() {
   const [ephemeralSources, setEphemeralSources] = useState<Record<string, SearchSource[]>>({});
   const [diagnosticEvents, setDiagnosticEvents] = useState<DiagnosticEvent[]>([]);
   const [activeRequest, setActiveRequest] = useState<string | null>(null);
+  const [promptBudget, setPromptBudget] = useState<{ chatId: string; budget: PromptBudget } | null>(null);
   const activeRequestChatId = useRef<string | null>(null);
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [reportCopied, setReportCopied] = useState(false);
@@ -1081,6 +1082,7 @@ export default function App() {
       : activeChat.messages;
     activeRequestChatId.current = chatId;
     setActiveRequest(requestId);
+    setPromptBudget(null);
     setSearchError(null);
     let sources: WebSearchResult[] = [];
     if (webSearchEnabled && content) {
@@ -1139,18 +1141,35 @@ export default function App() {
       setRagBusyChatId(null);
     }
     const userMessage: ChatMessage = { id: crypto.randomUUID(), role: "user", content, attachments };
-    const assistantMessage: ChatMessage = { id: requestId, role: "assistant", content: "", documentSources: ragContext?.sources, pending: true };
-    const history: Array<{ role: string; content: unknown }> = buildPromptHistory(previousMessages, userMessage, t("describeImages"));
+    const sections: PromptSection[] = [];
     if (sources.length) {
-      history.push({
-        role: "user",
-        content: `${t("webResultsInstruction").replace("{provider}", sources[0]?.provider === "brave" ? "Brave" : "Tavily")}\n${sources.map((source, index) => `[${index + 1}] ${source.title}\n${source.url}\n${source.snippet}`).join("\n\n")}`,
+      sections.push({
+        kind: "web",
+        instruction: t("webResultsInstruction").replace("{provider}", sources[0]?.provider === "brave" ? "Brave" : "Tavily"),
+        text: sources.map((source, index) => `[${index + 1}] ${source.title}\n${source.url}\n${source.snippet}`).join("\n\n"),
       });
-      setEphemeralSources((current) => ({ ...current, [requestId]: sources }));
     }
     if (ragContext) {
-      history.push({ role: "user", content: ragContext.prompt });
+      sections.push({ kind: "rag", instruction: ragContext.instruction, text: ragContext.context });
     }
+    const budget = await planPrompt({
+      previous: previousMessages, current: userMessage, describeImages: t("describeImages"), sections,
+      window: status.contextSize ?? contextSize,
+      measure: async (messages) => {
+        const tokens = await invoke<number>("count_prompt_tokens", { request: { port, messages } });
+        if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens < 0) return estimateTokens(messages);
+        return { tokens, estimated: false };
+      },
+    });
+    setPromptBudget({ chatId, budget });
+    if (!budget.fits) {
+      activeRequestChatId.current = null;
+      setActiveRequest(null);
+      return;
+    }
+    if (!budget.sections.some((section) => section.kind === "web")) sources = [];
+    if (sources.length) setEphemeralSources((current) => ({ ...current, [requestId]: sources }));
+    const assistantMessage: ChatMessage = { id: requestId, role: "assistant", content: "", documentSources: budget.sections.some((section) => section.kind === "rag") ? ragContext?.sources : undefined, pending: true };
     const nextTitle = previousMessages.length === 0 && content
       ? normalizeChatTitle(content)
       : undefined;
@@ -1181,7 +1200,7 @@ export default function App() {
     }
     recordDiagnostic("chat", "info", "request_started", `web=${sources.length > 0} rag=${Boolean(ragContext)}`);
     try {
-      const metrics = await invoke<MessageMetrics | null>("stream_chat", { request: { requestId, port, messages: history, webSearch: sources.length > 0, allowedRepetitions: boundedRepetitionCount(content) } });
+      const metrics = await invoke<MessageMetrics | null>("stream_chat", { request: { requestId, port, messages: budget.messages, maxTokens: budget.reserve, webSearch: sources.length > 0, allowedRepetitions: boundedRepetitionCount(content) } });
       updateChatMessages(chatId, (current) => current.map((message) =>
         message.id === requestId ? { ...message, pending: false, ...(metrics ? { metrics } : {}) } : message,
       ));
@@ -1291,9 +1310,15 @@ export default function App() {
             {ragDocuments.length ? <details className="rag-documents"><summary>{t("ragReady").replace("{count}", String(ragDocuments.length))}</summary><div>{ragDocuments.map((document) => <div className="rag-document-row" key={document.id}><strong>{document.name}</strong><button disabled={Boolean(activeRequest)} onClick={() => detachRagDocument(document.id)} aria-label={`${t("detachRagDocument")}: ${document.name}`}>{t("detachRagDocument")}</button><button className="danger" disabled={Boolean(activeRequest) || ragBusy} onClick={() => setPendingConfirmation({ title: t("deleteLocalDocument"), description: t("confirmDeleteDocument"), onConfirm: () => void deleteRagDocument(document.id) })} aria-label={`${t("deleteLocalDocument")}: ${document.name}`}>{t("deleteLocalDocument")}</button></div>)}</div></details> : null}
             {pendingFileChoicePaths.length ? <div className="file-choice" role="status"><span>{t("dropScopeQuestion")}</span><button disabled={status.phase !== "ready" || ragBusy} onClick={() => { void addAttachmentsFromPaths(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toMessage")}</button><button disabled={ragBusy} onClick={() => { void importRagDocuments(pendingFileChoicePaths); setPendingFileChoice(null); }}>{t("toChat")}</button><button onClick={() => setPendingFileChoice(null)}>{t("cancel")}</button></div> : null}
             {pendingAttachments.length ? <div className="pending-attachments">{pendingAttachments.map((attachment) => <span key={attachment.id}>{attachment.kind === "image" ? <img src={attachment.content} alt="" /> : <FileIcon />}<span>{attachment.name}</span><button onClick={() => setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id))} aria-label={t("removeAttachment")}>×</button></span>)}</div> : null}
+            {promptBudget?.chatId === activeChatId && <div className="prompt-budget" role={promptBudget.budget.fits ? "status" : "alert"}>
+              <span>{t("budgetUsed")} · {promptBudget.budget.estimated ? "≈ " : ""}{formatCount(promptBudget.budget.used, locale)} / {formatCount(promptBudget.budget.window, locale)} · {t("budgetReserve")}: {formatCount(promptBudget.budget.reserve, locale)}{promptBudget.budget.estimated && ` · ${t("budgetEstimated")}`}</span>
+              {!promptBudget.budget.fits && <strong>{t("budgetOverflow")}</strong>}
+              {promptBudget.budget.shortened && <span>{t("budgetShortened")}</span>}
+              {promptBudget.budget.visionUncertain && <span>{t("budgetVision")}</span>}
+            </div>}
             {(attachmentError || ragError || searchError) && <div className="composer-error" role="alert"><span>{searchError || attachmentError || ragError}</span>{(ragError || searchError) && (draft.trim() || pendingAttachments.length) && status.phase === "ready" && !activeRequest && <button onClick={() => void sendMessage()}>{t("retryRequest")}</button>}</div>}
             <div className="composer">
-              <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
+              <textarea value={draft} onChange={(event) => { setDraft(event.target.value); setPromptBudget(null); }} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder={t("placeholder")} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} rows={2} />
               <div className="composer-actions">
                 <button className="tool-button" onClick={chooseAttachments} disabled={!historyLoaded || status.phase !== "ready" || Boolean(activeRequest)} aria-label={t("attachFiles")} title={t("attachFiles")}><PlusIcon /></button>
                 <button className="tool-button rag-button" onClick={chooseRagDocuments} disabled={!historyLoaded || Boolean(activeRequest) || ragBusy || (activeChat?.ragDocumentIds?.length ?? 0) >= 12} aria-label={t("addRagDocuments")} title={t("addRagDocuments")}><KnowledgeIcon /></button>

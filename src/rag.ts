@@ -53,7 +53,7 @@ export function buildRagContext(
   query: string,
   hits: RagSearchHit[],
   locale: "ru" | "en",
-): { prompt: string; sources: DocumentSource[] } | null {
+): { prompt: string; instruction: string; context: string; sources: DocumentSource[] } | null {
   if (!hits.length) return null;
   const documentLabels = new Map<string, string>();
   const sources = hits.map((hit) => ({
@@ -86,6 +86,8 @@ export function buildRagContext(
     .join("\n\n");
   return {
     prompt: `${instruction}\n\n${context}\n\n${locale === "ru" ? "Исходный вопрос" : "Original question"}: ${query}`,
+    instruction,
+    context,
     sources,
   };
 }
