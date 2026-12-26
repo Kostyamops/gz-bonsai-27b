@@ -10,7 +10,7 @@ it("saves a discovered search mapping without requiring database access", async 
   const save = vi.fn();
   const connect = vi.fn();
   render(<NotionSettings locale="en" tools={[{ name: "search", inputSchema: { properties: { query: { type: "string" } } } }]} onConnect={connect} onSave={save} />);
-  expect((screen.getByText("Save mapping") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByText("Save mapping").closest("button") as HTMLButtonElement).disabled).toBe(true);
   await user.selectOptions(screen.getByLabelText("Search tool"), "search");
   await user.selectOptions(screen.getByLabelText("Query field"), "query");
   await user.click(screen.getByText("Save mapping"));

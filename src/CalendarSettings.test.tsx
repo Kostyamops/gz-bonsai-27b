@@ -10,7 +10,7 @@ it("requires a calendar and validated field mapping", async () => {
   const tools = [{ name: "calendars", inputSchema: { properties: {} } },
     { name: "events", inputSchema: { properties: { calendarId: {}, startTime: {}, endTime: {} } } }];
   render(<CalendarSettings locale="en" tools={tools} calendars={[{ id: "a", title: "Work" }]} onConnect={() => {}} onSave={save} />);
-  expect((screen.getByText("Save mapping") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByText("Save mapping").closest("button") as HTMLButtonElement).disabled).toBe(true);
   await user.selectOptions(screen.getByLabelText("List calendars"), "calendars");
   await user.selectOptions(screen.getByLabelText("List events"), "events");
   await user.selectOptions(screen.getByLabelText("Calendar field"), "calendarId");

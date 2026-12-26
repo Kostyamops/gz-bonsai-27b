@@ -1,3 +1,4 @@
+import { Button, Checkbox, Select, TextField } from "./ui";
 import { useState } from "react";
 import type { Locale } from "./i18n";
 
@@ -37,13 +38,13 @@ export function NotionSettings({ locale, tools, initial, onConnect, onSave }: {
   const update = (patch: Partial<NotionBinding>) => setBinding((current) => ({ ...current, ...patch }));
   const properties = (name: string | null) => Object.keys(tools.find((tool) => tool.name === name)?.inputSchema.properties ?? {});
   function select(label: string, value: string | null, options: string[], change: (value: string) => void) {
-    return <label>{label}<select value={value ?? ""} onChange={(event) => change(event.target.value)}>
+    return <label>{label}<Select value={value ?? ""} onChange={(event) => change(event.target.value)}>
       <option value="">{t.none}</option>{options.map((option) => <option key={option}>{option}</option>)}
-    </select></label>;
+    </Select></label>;
   }
   return <section className="notion-settings">
     <strong>{t.title}</strong><p>{t.hint}</p>
-    <button onClick={() => onConnect("https://mcp.notion.com/mcp")}>{t.connect}</button>
+    <Button onClick={() => onConnect("https://mcp.notion.com/mcp")}>{t.connect}</Button>
     {select(t.search, binding.searchTool, tools.map((tool) => tool.name), (searchTool) => update({ searchTool, queryField: "" }))}
     {select(t.query, binding.queryField, properties(binding.searchTool), (queryField) => update({ queryField }))}
     {select(t.read, binding.readTool, tools.map((tool) => tool.name), (readTool) => update({ readTool: readTool || null, readField: null }))}
@@ -52,10 +53,10 @@ export function NotionSettings({ locale, tools, initial, onConnect, onSave }: {
     {select(t.databaseField, binding.databaseField, properties(binding.queryDatabaseTool), (databaseField) => update({ databaseField: databaseField || null }))}
     {(["titleProperty", "statusProperty", "dueProperty"] as const).map((field) => <label key={field}>
       {field === "titleProperty" ? t.name : field === "statusProperty" ? t.status : t.due}
-      <input value={binding[field] ?? ""} onChange={(event) => update({ [field]: event.target.value || null })} />
+      <TextField value={binding[field] ?? ""} onChange={(event) => update({ [field]: event.target.value || null })} />
     </label>)}
-    <button disabled={!binding.searchTool || !binding.queryField || !binding.titleProperty
+    <Button disabled={!binding.searchTool || !binding.queryField || !binding.titleProperty
       || Boolean(binding.readTool && !binding.readField) || Boolean(binding.queryDatabaseTool && !binding.databaseField)}
-      onClick={() => onSave(binding)}>{t.save}</button>
+      onClick={() => onSave(binding)}>{t.save}</Button>
   </section>;
 }

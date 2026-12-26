@@ -27,7 +27,7 @@ import { localRoute, type Provider, type RouteDecision } from "./actionRouter";
 import { ContextSettings } from "./ContextSettings";
 import { Sidebar } from "./Sidebar";
 import { BrandMark } from "./brand/BrandMark";
-import { IconButton, ConfirmDialog, EmptyState } from "./ui";
+import { Button, IconButton, ConfirmDialog, EmptyState } from "./ui";
 import { ShellNavigation } from "./layout/ShellNavigation";
 import { ModelPicker } from "./chat/ModelPicker";
 import { ChatHeader } from "./chat/ChatHeader";
@@ -1574,7 +1574,7 @@ export default function App() {
             {webSearchEnabled && <div className="search-disclosure" role="status">{searching ? t("searchingWeb").replace("{provider}", searchProviderName) : t("webSearchDisclosure").replace("{provider}", searchProviderName)}</div>}
           </div>
         </div>}
-        {view === "integrations" && (isTauri ? <Integrations locale={locale} available /> : <div className="content-page"><EmptyState title={t("integrations")} description={t("integrationsDesktopOnly")} /></div>)}
+        {view === "integrations" && (isTauri ? <Integrations locale={locale} available /> : <div className="content-page"><EmptyState title={t("integrations")} description={t("integrationsDesktopOnly")} actions={<Button onClick={() => setView("settings")}>{t("settings")}</Button>} /></div>)}
         {view === "models" && <div className="content-page">
           <header className="page-heading"><div><h1>{t("modelsTitle")}</h1></div><div className={`status ${status.phase}`}><i /><span>{phaseLabel}</span></div></header>
           {status.detail?.startsWith("PORT_IN_USE:") && <PortConflict key={status.port} port={status.port} locale={locale} onApply={(next) => { setPort(next); setStatus({ phase: "stopped", port: next }); }} />}

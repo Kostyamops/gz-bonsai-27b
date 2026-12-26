@@ -1,3 +1,4 @@
+import { Button, Checkbox, Select, TextField, TextArea, Section, Row, Notice } from "./ui";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -112,56 +113,59 @@ export function Integrations({ locale, available }: { locale: Locale; available:
   }
   if (!available) return null;
   return <section className="content-page narrow integrations">
-    <h1>{t.title}</h1><p>{t.hint}</p>
-    <div className="integration-form">
-      <select value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setPreview(null); setConsent(false); }}>
+    <header><h1>{t.title}</h1><Notice tone="warning">{t.hint}</Notice></header>
+    <Section title={locale === "ru" ? "Добавить сервис" : "Add a service"}><div className="integration-form">
+      <Select aria-label={locale === "ru" ? "Способ подключения" : "Connection method"} value={mode} onChange={(e) => { setMode(e.target.value as typeof mode); setPreview(null); setConsent(false); }}>
         <option value="manual">{t.manual}</option><option value="import">{t.import}</option><option value="remote">{t.remote}</option>
-      </select>
+      </Select>
       {mode === "remote" ? <>
-        <label>{t.name}<input value={name} onChange={(e) => { setName(e.target.value); setConsent(false); }} /></label>
-        <label>{t.url}<input type="url" value={url} onChange={(e) => { setUrl(e.target.value); setConsent(false); }} /></label>
-        <label>{t.clientId}<input value={clientId} onChange={(e) => { setClientId(e.target.value); setConsent(false); }} /></label>
-        <label><input type="checkbox" checked={loopback} onChange={(e) => { setLoopback(e.target.checked); setConsent(false); }} />{t.loopback}</label>
-        <label><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{t.confirm}</label>
-        <button disabled={!consent || busy || !name.trim() || !url.trim()} onClick={() => void saveRemote()}>{t.save}</button>
+        <label>{t.name}<TextField value={name} onChange={(e) => { setName(e.target.value); setConsent(false); }} /></label>
+        <label>{t.url}<TextField type="url" value={url} onChange={(e) => { setUrl(e.target.value); setConsent(false); }} /></label>
+        <label>{t.clientId}<TextField value={clientId} onChange={(e) => { setClientId(e.target.value); setConsent(false); }} /></label>
+        <label><Checkbox checked={loopback} onChange={(e) => { setLoopback(e.target.checked); setConsent(false); }} />{t.loopback}</label>
+        <label><Checkbox checked={consent} onChange={(e) => setConsent(e.target.checked)} />{t.confirm}</label>
+        <Button disabled={!consent || busy || !name.trim() || !url.trim()} onClick={() => void saveRemote()}>{t.save}</Button>
       </> : mode === "manual" ? <>
-        <label>{t.name}<input value={name} onChange={(e) => { setName(e.target.value); setPreview(null); }} /></label>
-        <label>{t.command}<input value={command} onChange={(e) => { setCommand(e.target.value); setPreview(null); }} /></label>
-        <button onClick={() => void open({ multiple: false }).then((path) => { if (typeof path === "string") { setCommand(path); setPreview(null); } })}>{t.choose}</button>
-        <label>{t.args}<input value={args} onChange={(e) => { setArgs(e.target.value); setPreview(null); }} /></label>
-      </> : <label>{t.import}<textarea value={raw} onChange={(e) => { setRaw(e.target.value); setPreview(null); }} /></label>}
-      {mode !== "remote" && <button disabled={busy} onClick={() => void review()}>{t.preview}</button>}
+        <label>{t.name}<TextField value={name} onChange={(e) => { setName(e.target.value); setPreview(null); }} /></label>
+        <label>{t.command}<TextField value={command} onChange={(e) => { setCommand(e.target.value); setPreview(null); }} /></label>
+        <Button onClick={() => void open({ multiple: false }).then((path) => { if (typeof path === "string") { setCommand(path); setPreview(null); } })}>{t.choose}</Button>
+        <label>{t.args}<TextField value={args} onChange={(e) => { setArgs(e.target.value); setPreview(null); }} /></label>
+      </> : <label>{t.import}<TextArea value={raw} onChange={(e) => { setRaw(e.target.value); setPreview(null); }} /></label>}
+      {mode !== "remote" && <Button disabled={busy} onClick={() => void review()}>{t.preview}</Button>}
       {preview && <div>{preview.map((p) => <article key={p.name}><strong>{p.name}</strong>
         <pre>{JSON.stringify([p.command, ...p.args])}</pre><small>{t.env}: {p.envNames.join(", ") || "—"}</small></article>)}
-        <label><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />{t.confirm}</label>
-        <button disabled={!consent || busy} onClick={() => void save()}>{t.save}</button>
+        <label><Checkbox checked={consent} onChange={(e) => setConsent(e.target.checked)} />{t.confirm}</label>
+        <Button disabled={!consent || busy} onClick={() => void save()}>{t.save}</Button>
       </div>}
     </div>
-    {message && <p role="status">{message}</p>}
+    </Section>
+    {message && <Notice tone={message === t.error ? "error" : "success"}>{message}</Notice>}
     <ProviderSettings locale={locale} profiles={profiles} onConnect={(address) => {
       setMode("remote"); setUrl(address); setName(address.includes("notion") ? "Notion" : "Google Calendar");
       setConsent(false); setPreview(null); window.scrollTo(0, 0);
     }} />
+    <Section title={locale === "ru" ? "Подключённые профили" : "Connected profiles"}>
     {profiles.map((p) => <article className="integration-profile" key={p.id}>
-      <strong>{p.name}</strong>
-      {p.url && <><small>{p.url}</small>
-        {loginId === p.id ? <button onClick={() => void invoke("mcp_cancel_login", { id: p.id })}>{t.cancel}</button>
-          : <button disabled={!p.enabled || Boolean(loginId)} onClick={() => void login(p.id)}>{t.login}</button>}
-        <button onClick={() => void logout(p.id)}>{t.logout}</button>
+      <Row title={p.name} meta={p.url || undefined} />
+      {p.url && <>
+        {loginId === p.id ? <Button onClick={() => void invoke("mcp_cancel_login", { id: p.id })}>{t.cancel}</Button>
+          : <Button disabled={!p.enabled || Boolean(loginId)} onClick={() => void login(p.id)}>{t.login}</Button>}
+        <Button onClick={() => void logout(p.id)}>{t.logout}</Button>
       </>}
-      <label><input type="checkbox" checked={p.enabled} disabled={busy} onChange={(e) => void update(p, e.target.checked, p.readTools)} />{t.enabled}</label>
-      <button disabled={busy || !p.enabled} onClick={() => void refresh(p.id)}>{t.refresh}</button>
-      <button disabled={busy} onClick={() => void remove(p.id)}>{t.remove}</button>
-      {tools[p.id] && <><input type="search" aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.target.value)} />
+      <label><Checkbox checked={p.enabled} disabled={busy} onChange={(e) => void update(p, e.target.checked, p.readTools)} />{t.enabled}</label>
+      <Button disabled={busy || !p.enabled} onClick={() => void refresh(p.id)}>{t.refresh}</Button>
+      <Button disabled={busy} onClick={() => void remove(p.id)}>{t.remove}</Button>
+      {tools[p.id] && <><TextField type="search" aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.target.value)} />
         {tools[p.id].filter((tool) => tool.name.toLowerCase().includes(search.toLowerCase())).map((tool) => <label key={tool.name}>
-          <input type="checkbox" checked={p.readTools.includes(tool.name)} disabled={busy || !known.has(tool.name)}
+          <Checkbox checked={p.readTools.includes(tool.name)} disabled={busy || !known.has(tool.name)}
             onChange={(e) => void update(p, true, e.target.checked ? [...p.readTools, tool.name] : p.readTools.filter((n) => n !== tool.name))} />
           {tool.name} {known.has(tool.name) && <small>{t.allow}</small>}
         </label>)}
         {tools[p.id].filter((tool) => ["create_event", "create_page"].includes(tool.name)).map((tool) => <label key={"write" + tool.name}>
-          <input type="checkbox" disabled={busy} checked={p.writeTools?.includes(tool.name) ?? false}
+          <Checkbox disabled={busy} checked={p.writeTools?.includes(tool.name) ?? false}
             onChange={(e) => void writePermission(p.id, tool.name, e.target.checked)} />{t.write} · {tool.name}
         </label>)}</>}
     </article>)}
+    </Section>
   </section>;
 }

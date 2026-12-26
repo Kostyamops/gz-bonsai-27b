@@ -17,9 +17,16 @@ it("requires a review and consent before saving a command", async () => {
   await user.type(screen.getByLabelText("Name"), "test");
   await user.type(screen.getByLabelText("Executable"), "node");
   await user.click(screen.getByText("Review configuration"));
-  const save = await screen.findByText("Save connection") as HTMLButtonElement;
+  const save = (await screen.findByText("Save connection")).closest("button") as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   await user.click(screen.getByRole("checkbox", { name: /approve running/ }));
   await user.click(save);
   await waitFor(() => expect(ipc.invoke).toHaveBeenCalledWith("mcp_import", expect.objectContaining({ confirmed: true })));
+});
+
+it("does not call native commands when unavailable", () => {
+  ipc.invoke.mockClear();
+  const { container } = render(<Integrations locale="ru" available={false} />);
+  expect(container.textContent).toBe("");
+  expect(ipc.invoke).not.toHaveBeenCalled();
 });
