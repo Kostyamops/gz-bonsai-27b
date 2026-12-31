@@ -1,3 +1,4 @@
+mod glass;
 mod mcp_bindings;
 pub mod mcp_client;
 mod mcp_http;
@@ -1224,6 +1225,7 @@ pub fn run() {
         .manage(search::SearchState::new(http_client.clone()))
         .manage(installer::InstallerState::new(http_client))
         .invoke_handler(tauri::generate_handler![
+            glass::sync_glass,
             system_info,
             start_server,
             stop_server,

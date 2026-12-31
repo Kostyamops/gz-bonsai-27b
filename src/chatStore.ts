@@ -15,7 +15,7 @@ export interface SearchSource {
   title: string;
   url: string;
   snippet: string;
-  provider?: "brave" | "tavily" | "bing-legacy";
+  provider?: "brave" | "tavily" | "wikipedia" | "bing-legacy";
   age?: string;
 }
 

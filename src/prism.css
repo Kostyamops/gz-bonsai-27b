@@ -1,0 +1,21 @@
+.prism-light {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.prism-timeline {
+  position: absolute;
+  inset: auto 0 0;
+  display: block;
+  width: 100%;
+  height: 45%;
+  opacity: .46;
+  mask-image: linear-gradient(90deg, transparent, black 12%);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .prism-light { display: none; }
+}

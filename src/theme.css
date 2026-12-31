@@ -212,7 +212,7 @@
   --tone-209: #d5e0d6;
   --tone-210: #f0f5ef;
 }
-:root[data-theme="black"] {
+:root:is([data-theme="black"], [data-theme="prism"]) {
   --surface-white: #242424;
   --tone-0: #cbcbcb;
   --tone-1: #141414;
@@ -640,9 +640,5 @@
   --tone-209: #f6f6f6;
   --tone-210: #fcfcfc;
 }
-:root[data-theme="black"] .main-pane, :root[data-theme="black"] .conversation { background: #000; }
-:root[data-theme="white"] .main-pane, :root[data-theme="white"] .conversation { background: #fff; }
-:root[data-theme="black"] .primary, :root[data-theme="black"] .send-button { color: #111; }
-:root[data-theme="white"] .primary, :root[data-theme="white"] .send-button { color: #fff; }
-:root[data-theme="black"] :focus-visible { outline-color: #aaa; }
+:root:is([data-theme="black"], [data-theme="prism"]) :focus-visible { outline-color: #aaa; }
 :root[data-theme="white"] :focus-visible { outline-color: #555; }

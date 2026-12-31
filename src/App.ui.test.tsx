@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -76,6 +76,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('rendered model management', () => {
+  it('opens the catalog from the sidebar and stages context changes before applying', async () => {
+    await ready();
+    await user.click(screen.getByRole('button', { name: 'Модели' }));
+    expect(document.querySelectorAll('.model-grid article')).toHaveLength(2);
+    await user.click(document.querySelector('.chat-context-settings summary')!);
+    const slider = screen.getByRole('slider');
+    fireEvent.change(slider, { target: { value: '4' } });
+    expect(slider.getAttribute('aria-valuetext')).toBe('16384');
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('16384');
+    expect(ipc.invoke.mock.calls.some(([cmd]) => cmd === 'start_server')).toBe(false);
+  });
   it('keeps context sizes per model when switching from chat', async () => {
     await ready();
     const settingsPanel = document.querySelector('.chat-context-settings')!;

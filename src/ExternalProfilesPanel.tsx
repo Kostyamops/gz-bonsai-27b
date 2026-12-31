@@ -91,12 +91,13 @@ export function ExternalProfilesPanel({ locale, profiles, disabled, selectedPath
       </div>
     </div>}
     {profiles.map((profile) => <div className="external-preview" key={profile.id}>
-      <strong>Bonsai 2 4B · PQ2_0</strong><p className="external-path">{profile.root}</p>
+      <strong>{profile.modelKind === "bonsai1" ? "Bonsai 4B · Q1_0" : "Bonsai 2 4B · PQ2_0"}</strong><p className="external-path">{profile.root}</p>
+      {profile.discovered && <p>{locale === "ru" ? "Найдена автоматически. Исходные файлы используются на месте." : "Discovered automatically. Original files are used in place."}</p>}
       <div className="external-actions">
         <button className="quiet" disabled={disabled || busy || selectedPath === profile.modelPath} onClick={() => onSelect(profile)}>{selectedPath === profile.modelPath ? t("selected") : t("useModel")}</button>
         <button className="quiet" disabled={disabled || busy} onClick={() => void verify(profile)}>{t("externalVerify")}</button>
-        <button className="quiet" disabled={disabled || busy} onClick={() => void chooseEngine(profile)}>{t("externalChooseEngine")}</button>
-        <button className="quiet danger" disabled={disabled || busy} onClick={() => void remove(profile)}>{t("externalForget")}</button>
+        {!profile.discovered && <button className="quiet" disabled={disabled || busy} onClick={() => void chooseEngine(profile)}>{t("externalChooseEngine")}</button>}
+        {!profile.discovered && <button className="quiet danger" disabled={disabled || busy} onClick={() => void remove(profile)}>{t("externalForget")}</button>}
       </div>
     </div>)}
     {message && <p role="status">{message}</p>}

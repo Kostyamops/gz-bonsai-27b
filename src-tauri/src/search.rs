@@ -37,6 +37,8 @@ pub struct WebSearchRequest {
     country: Option<String>,
     timezone: Option<String>,
     freshness: Option<String>,
+    #[serde(default)]
+    wikipedia: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -462,6 +464,7 @@ pub async fn save_brave_api_key(
         country: None,
         timezone: None,
         freshness: None,
+        wikipedia: false,
     };
     diagnostics::push(&app, "search", "info", "key_validation_started", None);
     let body = request_brave(&state.client, &api_key, &validation_request, 1).await?;
@@ -497,6 +500,38 @@ pub async fn delete_brave_api_key(app: AppHandle) -> Result<SearchProviderStatus
     })
 }
 
+#[derive(Deserialize)]
+struct WikiResponse {
+    pages: Vec<WikiPage>,
+}
+#[derive(Deserialize)]
+struct WikiPage {
+    title: String,
+    key: String,
+    excerpt: String,
+}
+
+fn wiki_results(body: &[u8], lang: &str, limit: usize) -> Result<Vec<WebSearchResult>, String> {
+    let response: WikiResponse =
+        serde_json::from_slice(body).map_err(|_| "SEARCH_BAD_RESPONSE: Wikipedia".to_string())?;
+    sanitize_results(
+        response.pages.into_iter().map(|page| {
+            let mut url = Url::parse(&format!("https://{lang}.wikipedia.org/wiki/")).unwrap();
+            url.path_segments_mut()
+                .unwrap()
+                .pop_if_empty()
+                .push(&page.key);
+            let text = page
+                .excerpt
+                .replace(r#"<span class="searchmatch">"#, "")
+                .replace("</span>", "");
+            (page.title, url.into(), text, None)
+        }),
+        "wikipedia",
+        limit,
+    )
+}
+
 #[tauri::command]
 pub async fn web_search(
     app: AppHandle,
@@ -511,6 +546,35 @@ pub async fn web_search(
         );
     }
     let limit = request.limit.unwrap_or(5).clamp(1, 5);
+    // Never send a failed query to another provider without an explicit choice.
+    if request.wikipedia {
+        let lang = if request.locale.as_deref() == Some("ru") {
+            "ru"
+        } else {
+            "en"
+        };
+        let response = state
+            .client
+            .get(format!(
+                "https://{lang}.wikipedia.org/w/rest.php/v1/search/page"
+            ))
+            .query(&[("q", query), ("limit", &limit.to_string())])
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(|_| "SEARCH_UNAVAILABLE: Wikipedia")?;
+        if response.status() == StatusCode::TOO_MANY_REQUESTS {
+            return Err("SEARCH_QUOTA: Wikipedia".into());
+        }
+        if !response.status().is_success() {
+            return Err("SEARCH_UNAVAILABLE: Wikipedia".into());
+        }
+        return wiki_results(
+            &read_limited_response(response, "Wikipedia").await?,
+            lang,
+            limit,
+        );
+    }
     let request_count = (limit * 2).clamp(5, 10);
     let api_key = tauri::async_runtime::spawn_blocking(load_api_key)
         .await

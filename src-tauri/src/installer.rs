@@ -20,7 +20,7 @@ use tokio::{
     sync::Mutex,
 };
 
-const RUNTIME_VERSION: &str = "prism-b10709-9a9394a";
+const RUNTIME_VERSION: &str = "prism-b12397-30256a2";
 const DISK_RESERVE: u64 = 1024 * 1024 * 1024;
 
 #[derive(Clone, Copy)]
@@ -47,71 +47,99 @@ struct ProjectorDefinition {
     sha256: &'static str,
 }
 
-const MODELS: [ModelDefinition; 6] = [
+const MODELS: [ModelDefinition; 8] = [
     ModelDefinition {
-        id: "bonsai-1.7b-q1",
-        name: "Bonsai 1.7B · Q1_0",
-        description: "Самая лёгкая модель для знакомства и быстрых локальных задач.",
-        base_model_name: "Qwen3-1.7B",
-        base_model_url: "https://huggingface.co/Qwen/Qwen3-1.7B",
-        bonsai_url: "https://huggingface.co/prism-ml/Bonsai-1.7B-gguf",
-        url: "https://huggingface.co/prism-ml/Bonsai-1.7B-gguf/resolve/210a9e99f79cb184909d49595906526eb2b3dd9a/Bonsai-1.7B-Q1_0.gguf?download=true",
-        filename: "Bonsai-1.7B-Q1_0.gguf",
-        size: 248_302_272,
-        sha256: "3d7c6c90dd98717a203adb22d5eacd2581850e40aa5327e144b97766cae5f7e3",
+        id: "bonsai-2-2b-ptq1",
+        name: "Bonsai 2 2B · PTQ1_0",
+        description: "",
+        base_model_name: "Qwen3.5-2B",
+        base_model_url: "https://huggingface.co/Qwen/Qwen3.5-2B",
+        bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf/resolve/a6032a5089ac27e96be3a80c7b42d1ad0bd89887/Ternary-Bonsai-2-2B-PTQ1_0.gguf?download=true",
+        filename: "Ternary-Bonsai-2-2B-PTQ1_0.gguf",
+        size: 429_183_456,
+        sha256: "36061ad406df8a4903a6db005be350c50fabfaf717f9ef0acf4b76adcd9929fa",
         estimated_memory: 8 * 1024 * 1024 * 1024,
-        context_size: 4_096,
+        context_size: 8_192,
     },
     ModelDefinition {
-        id: "bonsai-4b-q1",
-        name: "Bonsai 4B · Q1_0",
-        description: "Компактный баланс скорости и качества.",
-        base_model_name: "Qwen3-4B",
-        base_model_url: "https://huggingface.co/Qwen/Qwen3-4B",
-        bonsai_url: "https://huggingface.co/prism-ml/Bonsai-4B-gguf",
-        url: "https://huggingface.co/prism-ml/Bonsai-4B-gguf/resolve/78f2c2bacd0904ffaba24b4873ed975e5818354a/Bonsai-4B-Q1_0.gguf?download=true",
-        filename: "Bonsai-4B-Q1_0.gguf",
-        size: 572_270_624,
-        sha256: "4524b3f997f0f06444e568d1f26e2efd69effa3218c7ad3047432fb171e42168",
+        id: "bonsai-2-2b-pq2",
+        name: "Bonsai 2 2B · PQ2_0",
+        description: "",
+        base_model_name: "Qwen3.5-2B",
+        base_model_url: "https://huggingface.co/Qwen/Qwen3.5-2B",
+        bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf/resolve/a6032a5089ac27e96be3a80c7b42d1ad0bd89887/Ternary-Bonsai-2-2B-PQ2_0.gguf?download=true",
+        filename: "Ternary-Bonsai-2-2B-PQ2_0.gguf",
+        size: 517_312_992,
+        sha256: "d5f01a4ecaf49239653308ee732ad1a0c5f802c0ddb997549fc7b694c8b45928",
+        estimated_memory: 8 * 1024 * 1024 * 1024,
+        context_size: 8_192,
+    },
+    ModelDefinition {
+        id: "bonsai-2-4b-ptq1",
+        name: "Bonsai 2 4B · PTQ1_0",
+        description: "",
+        base_model_name: "Qwen3.5-4B",
+        base_model_url: "https://huggingface.co/Qwen/Qwen3.5-4B",
+        bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf/resolve/50ebba61be85e5be07e8083db468ace0fc1bac43/Ternary-Bonsai-2-4B-PTQ1_0.gguf?download=true",
+        filename: "Ternary-Bonsai-2-4B-PTQ1_0.gguf",
+        size: 949_549_920,
+        sha256: "56711263ec9a9ffeaa74a3a0e58dece8127cf9268404746c721113ca76994d60",
         estimated_memory: 12 * 1024 * 1024 * 1024,
         context_size: 8_192,
     },
     ModelDefinition {
-        id: "bonsai-8b-q1",
-        name: "Bonsai 8B · Q1_0",
-        description: "Более сильная компактная модель для Mac с запасом памяти.",
-        base_model_name: "Qwen3-8B",
-        base_model_url: "https://huggingface.co/Qwen/Qwen3-8B",
-        bonsai_url: "https://huggingface.co/prism-ml/Bonsai-8B-gguf",
-        url: "https://huggingface.co/prism-ml/Bonsai-8B-gguf/resolve/48516770dd04643643e9f9019a2a349cf26c5dbd/Bonsai-8B-Q1_0.gguf?download=true",
-        filename: "Bonsai-8B-Q1_0.gguf",
-        size: 1_158_654_496,
-        sha256: "284a335aa3fb2ced3b1b01fcb40b08aa783e3b70832767f0dd2e3fdfa134bd54",
+        id: "bonsai-2-4b-pq2",
+        name: "Bonsai 2 4B · PQ2_0",
+        description: "",
+        base_model_name: "Qwen3.5-4B",
+        base_model_url: "https://huggingface.co/Qwen/Qwen3.5-4B",
+        bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf/resolve/50ebba61be85e5be07e8083db468ace0fc1bac43/Ternary-Bonsai-2-4B-PQ2_0.gguf?download=true",
+        filename: "Ternary-Bonsai-2-4B-PQ2_0.gguf",
+        size: 1_146_465_120,
+        sha256: "d406b1e912c0d2a4c124ad10bf38a76ae662fdc4d24b176451403dc7b7f30409",
+        estimated_memory: 12 * 1024 * 1024 * 1024,
+        context_size: 8_192,
+    },
+    ModelDefinition {
+        id: "bonsai-2-9b-ptq1",
+        name: "Bonsai 2 9B · PTQ1_0",
+        description: "",
+        base_model_name: "Qwen3.5-9B",
+        base_model_url: "https://huggingface.co/Qwen/Qwen3.5-9B",
+        bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PTQ1_0.gguf?download=true",
+        filename: "Ternary-Bonsai-2-9B-PTQ1_0.gguf",
+        size: 1_997_486_976,
+        sha256: "3561df7ac7d26a71ffa991ac2db740b10841c3a350aa2676ccd3ff5d428b4e8b",
         estimated_memory: 16 * 1024 * 1024 * 1024,
         context_size: 16_384,
     },
     ModelDefinition {
-        id: "bonsai-27b-q1",
-        name: "Bonsai 27B · 1-bit Q1_0",
-        description: "Полная 27B-модель с бинарными весами и минимальным размером.",
-        base_model_name: "Qwen3.6-27B",
-        base_model_url: "https://huggingface.co/Qwen/Qwen3.6-27B",
-        bonsai_url: "https://huggingface.co/prism-ml/Bonsai-27B-gguf",
-        url: "https://huggingface.co/prism-ml/Bonsai-27B-gguf/resolve/f10afb355f104535e3e3e98cf7ab7795c72bd292/Bonsai-27B-Q1_0.gguf?download=true",
-        filename: "Bonsai-27B-Q1_0.gguf",
-        size: 3_803_452_480,
-        sha256: "17ef842e47450caeb8eaa3ebfbbab5d2f2278b62b79be107985fb69a2f819aa0",
+        id: "bonsai-2-9b-pq2",
+        name: "Bonsai 2 9B · PQ2_0",
+        description: "",
+        base_model_name: "Qwen3.5-9B",
+        base_model_url: "https://huggingface.co/Qwen/Qwen3.5-9B",
+        bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-PQ2_0.gguf?download=true",
+        filename: "Ternary-Bonsai-2-9B-PQ2_0.gguf",
+        size: 2_416_851_840,
+        sha256: "7a89ab48f5038c704480f60781f9b8d4035351f5f6beb7d11fad80001fde23f9",
         estimated_memory: 16 * 1024 * 1024 * 1024,
-        context_size: 8_192,
+        context_size: 16_384,
     },
     ModelDefinition {
         id: "bonsai-2-27b-ptq1",
-        name: "Bonsai 2 27B · ternary PTQ1_0",
-        description: "Тернарная 27B-модель в самой компактной плотной упаковке trits.",
+        name: "Bonsai 2 27B · PTQ1_0",
+        description: "",
         base_model_name: "Qwen3.8-27B",
         base_model_url: "https://huggingface.co/Qwen/Qwen3.8-27B",
         bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf",
-        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/6ed5e12bf84b7a63069882c91dd9e9218647d17b/Ternary-Bonsai-2-27B-PTQ1_0.gguf?download=true",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-PTQ1_0.gguf?download=true",
         filename: "Ternary-Bonsai-2-27B-PTQ1_0.gguf",
         size: 5_946_648_928,
         sha256: "53107f530aa52eb00912263ab1ee29bd199261c87cd7b4ad4ca1318c1fe33ee3",
@@ -120,12 +148,12 @@ const MODELS: [ModelDefinition; 6] = [
     },
     ModelDefinition {
         id: "bonsai-2-27b-pq2",
-        name: "Bonsai 2 27B · ternary PQ2_0",
-        description: "Тернарная 27B-модель в упаковке, измеренной PrismML на Apple Silicon.",
+        name: "Bonsai 2 27B · PQ2_0",
+        description: "",
         base_model_name: "Qwen3.8-27B",
         base_model_url: "https://huggingface.co/Qwen/Qwen3.8-27B",
         bonsai_url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf",
-        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/6ed5e12bf84b7a63069882c91dd9e9218647d17b/Ternary-Bonsai-2-27B-PQ2_0.gguf?download=true",
+        url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-PQ2_0.gguf?download=true",
         filename: "Ternary-Bonsai-2-27B-PQ2_0.gguf",
         size: 7_206_168_928,
         sha256: "3907dc1658db1f78a9826bf8d5bcb8dc65db0d466388937af57f2294fae62ec1",
@@ -211,14 +239,26 @@ fn model_definition(id: &str) -> Result<ModelDefinition, String> {
 
 fn projector_definition(model: ModelDefinition) -> Option<ProjectorDefinition> {
     match model.id {
-        "bonsai-27b-q1" => Some(ProjectorDefinition {
-            url: "https://huggingface.co/prism-ml/Bonsai-27B-gguf/resolve/f10afb355f104535e3e3e98cf7ab7795c72bd292/Bonsai-27B-mmproj-Q8_0.gguf?download=true",
-            filename: "Bonsai-27B-mmproj-Q8_0.gguf",
-            size: 629_246_880,
-            sha256: "eb561d41a7bbeb0fcf04883c8af11078ef6cae0a66862a0b68443cfca495269d",
+        "bonsai-2-2b-ptq1" | "bonsai-2-2b-pq2" => Some(ProjectorDefinition {
+            url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf/resolve/a6032a5089ac27e96be3a80c7b42d1ad0bd89887/Ternary-Bonsai-2-2B-mmproj-Q8_0.gguf?download=true",
+            filename: "Ternary-Bonsai-2-2B-mmproj-Q8_0.gguf",
+            size: 364_664_352,
+            sha256: "ac9934e8d7966d0d62442c202ec8fdad99a045dea79366c1a4a246a46f5c0533",
+        }),
+        "bonsai-2-4b-ptq1" | "bonsai-2-4b-pq2" => Some(ProjectorDefinition {
+            url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf/resolve/50ebba61be85e5be07e8083db468ace0fc1bac43/Ternary-Bonsai-2-4B-mmproj-Q8_0.gguf?download=true",
+            filename: "Ternary-Bonsai-2-4B-mmproj-Q8_0.gguf",
+            size: 366_894_624,
+            sha256: "db939d5f9b7014137810205e91d05e5f54afd72b0b3af9d33bd7d82f7906a55d",
+        }),
+        "bonsai-2-9b-ptq1" | "bonsai-2-9b-pq2" => Some(ProjectorDefinition {
+            url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf/resolve/82265ccc78ddaac4700286a35e9badcc32376dd9/Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf?download=true",
+            filename: "Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf",
+            size: 624_229_664,
+            sha256: "e0cb6f6988cea323ef798cd77d019bbb819af75582f034eaab0e7232314953db",
         }),
         "bonsai-2-27b-ptq1" | "bonsai-2-27b-pq2" => Some(ProjectorDefinition {
-            url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/6ed5e12bf84b7a63069882c91dd9e9218647d17b/Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf?download=true",
+            url: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf/resolve/839bd57023c1558945afea70a74fa83c054f35f9/Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf?download=true",
             filename: "Ternary-Bonsai-2-27B-mmproj-Q8_0.gguf",
             size: 629_246_976,
             sha256: "6807ede61d570bb86ba34b756a0fa109edc33668604de867c6ea6d8f1d631903",
@@ -234,7 +274,7 @@ fn managed_root(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("Could not resolve application data directory: {error}"))
 }
 
-fn runtime_path(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn runtime_path(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .resource_dir()
         .map(|root| {
@@ -549,7 +589,7 @@ async fn verify_and_finalize(
     Ok(())
 }
 
-fn sha256_file(path: &Path) -> Result<String, String> {
+pub(crate) fn sha256_file(path: &Path) -> Result<String, String> {
     let mut file = File::open(path).map_err(|error| format!("Could not verify file: {error}"))?;
     let mut hash = Sha256::new();
     let mut buffer = [0u8; 1024 * 1024];
@@ -867,20 +907,19 @@ mod tests {
     }
 
     #[test]
-    fn catalog_contains_binary_and_both_ternary_27b_packs() {
-        let binary = model_definition("bonsai-27b-q1").expect("binary 27B must be available");
-        assert_eq!(binary.filename, "Bonsai-27B-Q1_0.gguf");
-
-        let compact_ternary =
-            model_definition("bonsai-2-27b-ptq1").expect("PTQ1 ternary 27B must be available");
-        assert_eq!(compact_ternary.filename, "Ternary-Bonsai-2-27B-PTQ1_0.gguf");
-
-        let apple_ternary =
-            model_definition("bonsai-2-27b-pq2").expect("PQ2 ternary 27B must be available");
-        assert_eq!(apple_ternary.filename, "Ternary-Bonsai-2-27B-PQ2_0.gguf");
-        assert!(projector_definition(binary).is_some());
-        assert!(projector_definition(compact_ternary).is_some());
-        assert!(projector_definition(model_definition("bonsai-8b-q1").unwrap()).is_none());
+    fn catalog_only_contains_bonsai_two_with_matching_projectors() {
+        for size in [2, 4, 9, 27] {
+            for pack in ["ptq1", "pq2"] {
+                let model = model_definition(&format!("bonsai-2-{size}b-{pack}")).unwrap();
+                let prefix = format!("Ternary-Bonsai-2-{size}B-");
+                assert!(model.filename.starts_with(&prefix));
+                assert!(projector_definition(model)
+                    .unwrap()
+                    .filename
+                    .starts_with(&prefix));
+            }
+        }
+        assert!(model_definition("bonsai-4b-q1").is_err());
     }
 
     #[test]

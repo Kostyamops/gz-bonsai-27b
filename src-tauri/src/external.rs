@@ -25,6 +25,18 @@ pub struct ExternalProfile {
     pub model_path: String,
     pub projector_path: Option<String>,
     pub size_bytes: u64,
+    #[serde(default)]
+    pub model_kind: ExternalKind,
+    #[serde(default)]
+    pub discovered: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ExternalKind {
+    #[default]
+    Bonsai2,
+    Bonsai1,
 }
 
 fn checked_file(root: &Path, relative: &str, executable: bool) -> Result<PathBuf, String> {
@@ -114,6 +126,8 @@ fn inspect(root: &Path, runtime_override: Option<&Path>) -> Result<ExternalProfi
         model_path: as_string(model)?,
         projector_path: projector.map(as_string).transpose()?,
         size_bytes,
+        model_kind: ExternalKind::Bonsai2,
+        discovered: false,
     })
 }
 
@@ -159,13 +173,76 @@ pub fn inspect_external_folder(
     inspect(&root, runtime_path.as_deref().map(Path::new))
 }
 
+// Only the two documented locations are checked. Discovery never copies or executes files.
+fn discovered_profiles(app: &AppHandle) -> Vec<ExternalProfile> {
+    let Ok(home) = app.path().home_dir() else {
+        return vec![];
+    };
+    discover_at(&home, crate::installer::runtime_path(app).ok())
+}
+
+fn discover_at(home: &Path, bundled_runtime: Option<PathBuf>) -> Vec<ExternalProfile> {
+    let demo = home.join("Bonsai-demo");
+    let mut profiles = Vec::new();
+    if let Ok(mut profile) = inspect(&demo, None) {
+        profile.discovered = true;
+        profiles.push(profile);
+    }
+    let root =
+        home.join("Library/Application Support/com.bonsai.desktop/managed/models/bonsai-4b-q1");
+    let Ok(root) = root.canonicalize() else {
+        return profiles;
+    };
+    let Ok(model) = checked_file(&root, "Bonsai-4B-Q1_0.gguf", false) else {
+        return profiles;
+    };
+    let Ok(metadata) = fs::metadata(&model) else {
+        return profiles;
+    };
+    if metadata.len() != 572_270_624 {
+        return profiles;
+    }
+    let runtime = bundled_runtime
+        .filter(|p| check_executable(p).is_ok())
+        .or_else(|| checked_file(&demo, RUNTIME, true).ok());
+    let Some(runtime) = runtime.and_then(|p| p.canonicalize().ok()) else {
+        return profiles;
+    };
+    let (Some(root), Some(model), Some(runtime)) =
+        (root.to_str(), model.to_str(), runtime.to_str())
+    else {
+        return profiles;
+    };
+    profiles.push(ExternalProfile {
+        id: "external-original-bonsai-4b-q1".into(),
+        root: root.into(),
+        runtime_path: runtime.into(),
+        model_path: model.into(),
+        projector_path: None,
+        size_bytes: metadata.len(),
+        model_kind: ExternalKind::Bonsai1,
+        discovered: true,
+    });
+    profiles
+}
+
+fn available_profiles(app: &AppHandle) -> Result<Vec<ExternalProfile>, String> {
+    let mut profiles = read_profiles(&store_path(app)?)?;
+    for profile in discovered_profiles(app) {
+        if !profiles.iter().any(|p| p.id == profile.id) {
+            profiles.push(profile);
+        }
+    }
+    Ok(profiles)
+}
+
 #[tauri::command]
 pub async fn list_external_profiles(
     app: AppHandle,
     state: State<'_, ExternalState>,
 ) -> Result<Vec<ExternalProfile>, String> {
     let _lock = state.0.lock().await;
-    read_profiles(&store_path(&app)?)
+    available_profiles(&app)
 }
 
 #[tauri::command]
@@ -210,33 +287,53 @@ pub fn validate_start(
     model: &str,
     projector: Option<&str>,
 ) -> Result<(), String> {
-    let profiles = read_profiles(&store_path(app)?)?;
+    let profiles = available_profiles(app)?;
     let saved = profiles
         .iter()
         .find(|entry| entry.id == id)
         .ok_or("External profile not found")?;
-    let checked = inspect(Path::new(&saved.root), Some(Path::new(&saved.runtime_path)))?;
-    if &checked != saved
-        || checked.runtime_path != runtime
-        || checked.model_path != model
-        || checked.projector_path.as_deref() != projector
-    {
-        return Err("External profile files changed. Select the folder again".into());
+    if saved.model_kind == ExternalKind::Bonsai1 {
+        if saved.runtime_path != runtime
+            || saved.model_path != model
+            || projector.is_some()
+            || crate::installer::sha256_file(Path::new(model))?
+                != "4524b3f997f0f06444e568d1f26e2efd69effa3218c7ad3047432fb171e42168"
+        {
+            return Err("Shared model files changed".into());
+        }
+    } else {
+        let checked = inspect(Path::new(&saved.root), Some(Path::new(&saved.runtime_path)))?;
+        let mut expected = saved.clone();
+        expected.discovered = false;
+        if checked != expected
+            || checked.runtime_path != runtime
+            || checked.model_path != model
+            || checked.projector_path.as_deref() != projector
+        {
+            return Err("External profile files changed. Select the folder again".into());
+        }
     }
     Ok(())
 }
 
 #[tauri::command]
 pub async fn external_engine_version(app: AppHandle, id: String) -> Result<String, String> {
-    let profiles = read_profiles(&store_path(&app)?)?;
+    let profiles = available_profiles(&app)?;
     let saved = profiles
         .iter()
         .find(|entry| entry.id == id)
         .ok_or("External profile not found")?;
-    let checked = inspect(Path::new(&saved.root), Some(Path::new(&saved.runtime_path)))?;
-    if &checked != saved {
-        return Err("External profile files changed. Select the folder again".into());
-    }
+    let checked = if saved.model_kind == ExternalKind::Bonsai1 {
+        saved.clone()
+    } else {
+        let checked = inspect(Path::new(&saved.root), Some(Path::new(&saved.runtime_path)))?;
+        let mut expected = saved.clone();
+        expected.discovered = false;
+        if checked != expected {
+            return Err("External profile files changed".into());
+        }
+        checked
+    };
     let mut command = Command::new(&checked.runtime_path);
     command
         .arg("--version")
@@ -268,6 +365,40 @@ pub async fn external_engine_version(app: AppHandle, id: String) -> Result<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn discovers_both_existing_locations_without_copying() {
+        let home = std::env::temp_dir().join(format!(
+            "bonsai-discovery-{}",
+            crate::new_instance_id().unwrap()
+        ));
+        fs::create_dir_all(&home).unwrap();
+        let home = home.canonicalize().unwrap();
+        let demo = home.join("Bonsai-demo");
+        fs::create_dir_all(demo.join("bin/mac")).unwrap();
+        fs::create_dir_all(demo.join("models/bonsai2-gguf/4B")).unwrap();
+        fs::write(demo.join(RUNTIME), b"runtime").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(demo.join(RUNTIME), fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        fs::write(demo.join(MODEL), b"GGUFtest").unwrap();
+        let original =
+            home.join("Library/Application Support/com.bonsai.desktop/managed/models/bonsai-4b-q1");
+        fs::create_dir_all(&original).unwrap();
+        let mut file = fs::File::create(original.join("Bonsai-4B-Q1_0.gguf")).unwrap();
+        std::io::Write::write_all(&mut file, b"GGUF").unwrap();
+        file.set_len(572_270_624).unwrap();
+        drop(file);
+        let profiles = discover_at(&home, None);
+        assert_eq!(profiles.len(), 2);
+        assert!(profiles.iter().all(|profile| profile.discovered));
+        assert_eq!(profiles[0].model_kind, ExternalKind::Bonsai2);
+        assert_eq!(profiles[1].model_kind, ExternalKind::Bonsai1);
+        assert!(Path::new(&profiles[1].model_path).exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn inspect_checks_files_and_keeps_external_files_on_removal() {
         let root = std::env::temp_dir().join(format!(

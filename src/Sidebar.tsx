@@ -7,7 +7,7 @@ export function Sidebar({ collapsed, header, newChat, history, footer }: {
   history: ReactNode;
   footer: ReactNode;
 }) {
-  return <aside className="sidebar" aria-hidden={collapsed} inert={collapsed}>
+  return <aside id="app-sidebar" className="sidebar" aria-hidden={collapsed} inert={collapsed}>
     {header}
     <nav className="sidebar-new-chat">{newChat}</nav>
     {history}
